@@ -15,8 +15,8 @@ O desenvolvedor lendo isso tem TDAH. Formate TODAS as respostas para que um cér
 
 | Ambiente | Pasta local | Branch git | Banco/Backend | Deploy |
 |---|---|---|---|---|
-| Produção | `F:\Projetos\nuvem-de-papel` | `main` | Supabase `urlfwxeflxpdmmxkuuur` (nuvem-de-papel-staging-produção) | Vercel Production — dispara em push/merge em `main` |
-| Staging/dev | `F:\Projetos\nuvem-de-papel-staging` | `staging` (ou qualquer branch != `main`) | Supabase `cwfvxthfwbvpfjhsxpmc` (nuvem-de-papel-staging-staging) | Vercel Preview — dispara em push de qualquer branch != `main` |
+| Produção | `F:\newproject\nuvem-de-papel\nuvem-de-papel` | `main` | Supabase `urlfwxeflxpdmmxkuuur` (nuvem-de-papel-staging-produção) | Vercel Production — dispara em push/merge em `main` |
+| Staging/dev | `F:\newproject\nuvem-de-papel\nuvem-de-papel-staging` | `staging` (ou qualquer branch != `main`) | Supabase `cwfvxthfwbvpfjhsxpmc` (nuvem-de-papel-staging-staging) | Vercel Preview — dispara em push de qualquer branch != `main` |
 
 Repositório único: https://github.com/nuvem-de-papel/nuvem-de-papel
 
@@ -43,7 +43,7 @@ real em `supabase/migrations/`.
 
 ## Fluxo obrigatório para qualquer mudança de código ou de banco
 
-> **REGRA INEGOCIÁVEL (reafirmada em 14/10/2026):** TODO teste e validação acontece PRIMEIRO em `F:\Projetos\nuvem-de-papel-staging`. Produção (`F:\Projetos\nuvem-de-papel`) só recebe atualização DEPOIS de staging validado. As entregas serão **modulares** — cada módulo/passinho é testado e validado no staging antes de qualquer merge para produção. Em nenhuma hipótese editar ou deployar produção sem ter passado pelo staging.
+> **REGRA INEGOCIÁVEL (reafirmada em 14/10/2026):** TODO teste e validação acontece PRIMEIRO em `F:\newproject\nuvem-de-papel\nuvem-de-papel-staging`. Produção (`F:\newproject\nuvem-de-papel\nuvem-de-papel`) só recebe atualização DEPOIS de staging validado. As entregas serão **modulares** — cada módulo/passinho é testado e validado no staging antes de qualquer merge para produção. Em nenhuma hipótese editar ou deployar produção sem ter passado pelo staging.
 
 1. Trabalhar sempre na pasta de staging/dev (`nuvem-de-papel-staging`), nunca editar direto na pasta de produção.
 2. Validar local primeiro (`npm run type-check` → `npm run lint` → `npm run build` → `npm run e2e`).
@@ -63,10 +63,10 @@ Merge é local, sem PR no GitHub: com CI verde, `git fetch` → `git merge origi
 
 Valem para qualquer sessão/IA, mesmo sem ser lembradas na conversa:
 
-1. **Validação antes de qualquer commit** — toda alteração é feita e validada em `F:\Projetos\nuvem-de-papel-staging`: `npm run type-check` → `npm run lint` → `npm run build`, com o dev server **parado** antes do build (build com dev aberto corrompe `.next` e gera erro de módulo ausente).
+1. **Validação antes de qualquer commit** — toda alteração é feita e validada em `F:\newproject\nuvem-de-papel\nuvem-de-papel-staging`: `npm run type-check` → `npm run lint` → `npm run build`, com o dev server **parado** antes do build (build com dev aberto corrompe `.next` e gera erro de módulo ausente).
 2. **Migrations — conferir a numeração na pasta antes de criar** — listar `supabase/migrations/` e usar o próximo número disponível; nunca confiar em memória de sessão anterior. A migration nasce e é testada no staging; o mesmo SQL vai para produção só depois de validada.
 3. **Este arquivo faz parte da entrega** — toda decisão/padrão novo relevante (regra de ambiente, fluxo, arquitetura, paleta, convenção) entra neste AGENTS.md **no mesmo commit** da mudança de código. Editou algo relevante → atualizou este arquivo → commit junto.
-4. **Documentação viva** — decisões relevantes ficam em arquivos `.md` (ex.: paleta e mockups em `F:\Projetos\nuvem-de-papel-documentacao\`); comentário datado no código só em pontos não-óbvios, mínimo e com contexto.
+4. **Documentação viva** — decisões relevantes ficam em arquivos `.md` (ex.: paleta e mockups em `F:\newproject\nuvem-de-papel\nuvem-de-papel-docs\`); comentário datado no código só em pontos não-óbvios, mínimo e com contexto.
 5. **CI obrigatória** — todo push roda `.github/workflows/ci.yml` (lint → type-check → build). CI vermelha = não fazer merge. Watch com `gh run watch <id> --exit-status` (rodar com workdir dentro do repo).
 
 ## Testes
@@ -346,7 +346,7 @@ Next.js (App Router) + TypeScript + Supabase/PostgreSQL + Vercel + Mercado Pago 
 2. Rodapé (Footer): `#3D3D3D` sólido (antes: gradiente navy). A barra do topo mudou em 18/11/2026 — ver "Barra do topo — vidro degradê" abaixo.
 3. Mantidos: navy `#073B4C` (títulos/texto), CTA pink `#E084AC` (hover `#D06A97`), amarelo `#FFD166` só na marca, fontes Poppins + Open Sans.
 4. Hero da home: vídeo full-bleed com rotação de 4 clipes Pexels 720p em `public/videos/` (crossfade no fim de cada clipe, pausa via IntersectionObserver + visibilitychange), overlay navy e fade do conteúdo na rolagem; `prefers-reduced-motion` ou Save-Data → cena SVG estática, sem vídeo e sem parallax.
-5. Referência visual: `F:\Projetos\nuvem-de-papel-documentacao\Diversos4\preview-identidade-v2.html` (paleta + hero com vídeo).
+5. Referência visual: `F:\newproject\nuvem-de-papel\nuvem-de-papel-docs\IDENTIDADE VISUAL\preview-identidade-v2.html` (paleta + hero com vídeo).
 
 ## Barra do topo — vidro degradê (18/11/2026)
 
@@ -566,7 +566,7 @@ upgrade pra Pro.
    ou `python scripts/processar_grades_blt.py BLT38.jpg`. `lote1-blt.txt` é a
    lista do primeiro lote (10 fotos) que o cliente validou.
 3. As fotos originais (WhatsApp) ficam FORA do repo em
-   `F:\Projetos\nuvem-de-papel-produtos` (`ORGANIZADO_POR_GRUPO` e `site`).
+   `F:\newproject\nuvem-de-papel\nuvem-de-papel-produtos` (`ORGANIZADO_POR_GRUPO` e `site`).
 4. As pastas de saída/teste (`catalogo_teste*`, `catalogo-novo`,
    `catalogo_processado_blt`, `teste_blt38`) estão no `.gitignore` — não
    sobem no deploy. Foto aprovada vai para `public/produtos/catalogo/` e entra
