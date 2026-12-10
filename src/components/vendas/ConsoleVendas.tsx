@@ -931,6 +931,8 @@ export function ConsoleVendas({
     overflow: "hidden",
     boxShadow: "var(--shadow-card)",
   };
+  // Caixas com conteudo solto (form, lista, comissao): a borda nunca encosta no texto (pedido 24/11/2026).
+  const CARD_CAIXA: React.CSSProperties = { ...CARD, padding: "20px 24px" };
 
   const TABS: { id: Aba; label: string; qtd: number }[] = [
     { id: "vendas", label: "Vendas", qtd: vendas.length },
@@ -1933,7 +1935,7 @@ export function ConsoleVendas({
       {/* -------------------------------------------- vendedores (Bloco 5) -- */}
       {aba === "vendedores" && (
         <div style={{ display: "grid", gap: 22 }}>
-          <section style={CARD}>
+          <section style={CARD_CAIXA}>
             <div
               style={{
                 fontSize: 12,
@@ -2037,7 +2039,7 @@ export function ConsoleVendas({
             </p>
           </section>
 
-          <section style={CARD}>
+          <section style={CARD_CAIXA}>
             <div
               style={{
                 fontSize: 12,
@@ -2108,7 +2110,7 @@ export function ConsoleVendas({
             )}
           </section>
 
-          <section style={CARD}>
+          <section style={CARD_CAIXA}>
             <div
               style={{
                 fontSize: 12,

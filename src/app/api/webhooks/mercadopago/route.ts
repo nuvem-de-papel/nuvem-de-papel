@@ -1,20 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
-import { buscarPagamento, buscarPreapproval, validarAssinaturaWebhook } from "@/lib/mercadopago";
+import {
+  buscarPagamento,
+  buscarPagamentosDoPedido,
+  buscarPreapproval,
+  validarAssinaturaWebhook,
+} from "@/lib/mercadopago";
 import { notificarStatusPedido } from "@/lib/pedido-notificar";
 import { confirmarPagamentoAprovado } from "@/lib/pagamento-confirmar";
+import { enviarEmail, emailAvisos, codigoPedido } from "@/lib/email";
 
 // Webhook Mercado Pago (F3) + estoque (F4). Fail-closed: sem MP_WEBHOOK_SECRET
-// → 503. Idempotência: webhook_events (provider, external_id, event_type) único.
-// Mapa de status: approved → pago (+ settle de estoque: venda+liberacao);
-// cancelled/rejected → cancelado (+ release: libera reserva ou devolve via
-// devolucao). Baixa/liberação são idempotentes (marcadores no ledger) — o
-// evento pode ser reprocessado após falha parcial sem descontar em dobro.
-// MP_MOCK=1 (só fora da Vercel) lê o status direto no payload para o E2E
-// local não depender da API do MP; em produção o status vem sempre do MP.
-// Falha NÃO apaga mais a linha de webhook_events (17/11/2026): grava
-// payload._falha e o retry do MP reprocessa — ver bloco "Rastro de falha".
+// → 503. O status vem sempre da API do MP (MP_MOCK=1, só fora da Vercel, lê
+// o status do payload para o E2E local).
+//
+// Idempotência (10/12/2026): a chave em webhook_events é
+// (provider, external_id, event_type) com event_type = "<tópico>:<status>"
+// (ex.: payment:pending, payment:approved). Antes era só "payment": o MP
+// manda vários avisos do MESMO pagamento (Pix pending → approved) e o 2º era
+// descartado como duplicado — o pedido pago ficava em aguardando_pagamento.
+// Agora cada mudança de status é processada 1x; o mesmo status repetido
+// continua "duplicado".
+//
+// Mapa de status do pagamento (10/12/2026):
+// - approved → pago (+ settle de estoque). Se o pedido já estava cancelado,
+//   NÃO reabre: avisa a gestão por e-mail e grava audit (estornar ou reabrir
+//   à mão).
+// - rejected → não mexe no pedido. No Checkout Pro o cliente tenta de novo
+//   com outro cartão ou Pix na mesma preferência; cancelar aqui fazia o
+//   pagamento seguinte cair num pedido cancelado.
+// - cancelled → cancela só pedido em aguardando_pagamento e só se o MP não
+//   tiver outro pagamento aprovado ou em andamento para o pedido. Pedido
+//   pago nunca é cancelado pelo webhook.
+// Baixa/liberação de estoque são idempotentes (marcadores no ledger).
+// Falha NÃO apaga a linha de webhook_events (17/11/2026): grava
+// payload._falha e o retry do MP reprocessa.
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +48,13 @@ type CorpoWebhook = {
   status?: string;
   external_reference?: string;
 };
+
+type Admin = ReturnType<typeof createAdminClient>;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// pagamentos que ainda podem virar dinheiro: impedem o cancelamento do pedido
+const STATUS_PAGAMENTO_VIVO = ["approved", "authorized", "pending", "in_process", "in_mediation"];
 
 export async function POST(req: NextRequest) {
   const secret = process.env.MP_WEBHOOK_SECRET;
@@ -52,61 +80,60 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ erro: "corpo invalido" }, { status: 400 });
   }
 
-  const tipo = body.type ?? body.topic ?? "desconhecido";
+  const tipo = String(body.type ?? body.topic ?? "desconhecido");
   const externalId = body.data?.id !== undefined ? String(body.data.id) : null;
   if (!externalId) {
     return NextResponse.json({ status: "sem_evento" });
   }
 
   const admin = createAdminClient();
+  const mock = process.env.MP_MOCK === "1" && process.env.VERCEL !== "1";
 
-  // idempotência
-  const { data: registrado } = await admin
-    .from("webhook_events")
-    .upsert(
-      {
-        tenant_id: NUVEM_DE_PAPEL_TENANT_ID,
-        provider: "mercadopago",
-        external_id: externalId,
-        event_type: String(tipo),
-        payload: body as unknown as Record<string, unknown>,
-      },
-      { onConflict: "provider,external_id,event_type", ignoreDuplicates: true }
-    )
-    .select("id");
-
-  // Rastro de falha (17/11/2026): antes, toda falha APAGAVA a linha para
-  // liberar o retry do MP — e o rastro sumia (2 Pix pagos ficaram em
-  // aguardando_pagamento sem nenhum registro do porquê). Agora a falha fica
-  // gravada em payload._falha {motivo, em, tentativas}; um evento repetido
-  // que tem _falha é REPROCESSADO (o retry do MP continua funcionando) e um
-  // repetido sem _falha continua "duplicado". Reprocessar é seguro: a troca
-  // de status é guardada por .in("status", [...]) e settle/release de
-  // estoque são idempotentes.
-  let eventoId: string;
-  let falhaAnterior: Falha | null = null;
-  if (registrado && registrado.length > 0) {
-    eventoId = registrado[0].id as string;
-  } else {
-    const { data: existente } = await admin
-      .from("webhook_events")
-      .select("id, payload")
-      .eq("provider", "mercadopago")
-      .eq("external_id", externalId)
-      .eq("event_type", String(tipo))
-      .maybeSingle();
-    const falha = (existente?.payload as { _falha?: Falha } | null)?._falha;
-    if (!existente || !falha) {
-      return NextResponse.json({ status: "duplicado" });
+  // 1) status atual na fonte (API do MP) — define a chave de idempotência
+  let status: string | null = null;
+  let motivoSemStatus: string | null = null;
+  let externalReference: string | null = null;
+  let nextPaymentDate: string | null = null;
+  if (tipo === "preapproval") {
+    const pre = mock
+      ? { status: body.status ?? null, nextPaymentDate: null, motivo: "mock_sem_status" }
+      : await buscarPreapproval(externalId);
+    status = pre.status;
+    nextPaymentDate = pre.nextPaymentDate ?? null;
+    if (!status) motivoSemStatus = `assinatura: ${pre.motivo ?? "sem_status"}`;
+  } else if (tipo === "payment") {
+    const pagamento = mock
+      ? {
+          status: body.status ?? null,
+          externalReference: body.external_reference ?? null,
+          motivo: body.status ? null : "mock_sem_status",
+        }
+      : await buscarPagamento(externalId);
+    status = pagamento.status;
+    externalReference = pagamento.externalReference;
+    if (!status || !externalReference) {
+      motivoSemStatus = `pagamento: ${pagamento.motivo ?? "sem_status_ou_referencia"}`;
     }
-    eventoId = existente.id as string;
-    falhaAnterior = falha;
   }
+
+  const chave =
+    tipo !== "payment" && tipo !== "preapproval"
+      ? tipo
+      : motivoSemStatus
+        ? `${tipo}:sem_status`
+        : `${tipo}:${status}`;
+
+  // 2) idempotência por (id, tópico:status)
+  const registro = await registrarEvento(admin, externalId, chave, body);
+  if (registro === "duplicado") {
+    return NextResponse.json({ status: "duplicado" });
+  }
+  const { eventoId, falhaAnterior } = registro;
 
   const falhar = async (motivo: string, http = 500) => {
     const tentativas = (falhaAnterior?.tentativas ?? 0) + 1;
     console.error(
-      `[webhook-mp] falha tipo=${tipo} id=${externalId} tentativa=${tentativas}: ${motivo}`
+      `[webhook-mp] falha tipo=${chave} id=${externalId} tentativa=${tentativas}: ${motivo}`
     );
     await admin
       .from("webhook_events")
@@ -132,18 +159,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(resposta);
   };
 
-  // Clube (F7): topico preapproval = ativa/pausa/cancela a assinatura do
-  // cliente. Mesmo contrato dos pagamentos: idempotente (webhook_events),
-  // MP_MOCK=1 le o status do payload (E2E local), producao consulta a API.
-  if (String(tipo) === "preapproval") {
-    const mockPre = process.env.MP_MOCK === "1" && process.env.VERCEL !== "1";
-    const pre = mockPre
-      ? { status: body.status ?? null, nextPaymentDate: null, motivo: "mock_sem_status" }
-      : await buscarPreapproval(externalId);
-    if (!pre.status) {
-      // nao conseguiu processar → grava o motivo; o retry do MP reprocessa
-      return falhar(`assinatura: ${pre.motivo ?? "sem_status"}`);
-    }
+  if (tipo !== "payment" && tipo !== "preapproval") {
+    return concluir({ status: "ignorado", tipo });
+  }
+  if (motivoSemStatus || !status) {
+    // não conseguiu ler o status → grava o motivo; o retry do MP reprocessa
+    return falhar(motivoSemStatus ?? "sem_status");
+  }
+
+  // Clube (F7): topico preapproval = ativa/pausa/cancela a assinatura
+  if (tipo === "preapproval") {
     const mapaStatus: Record<string, string> = {
       approved: "ativa",
       authorized: "ativa",
@@ -151,9 +176,9 @@ export async function POST(req: NextRequest) {
       paused: "pausada",
       cancelled: "cancelada",
     };
-    const novo = mapaStatus[pre.status];
+    const novo = mapaStatus[status];
     if (!novo) {
-      return concluir({ status: "ignorado", tipo: pre.status });
+      return concluir({ status: "ignorado", tipo: status });
     }
     const agora = new Date();
     const patch: Record<string, unknown> = {
@@ -163,8 +188,7 @@ export async function POST(req: NextRequest) {
     if (novo === "ativa") {
       patch.current_period_start = agora.toISOString();
       patch.current_period_end =
-        pre.nextPaymentDate ??
-        new Date(agora.getTime() + 30 * 24 * 3600 * 1000).toISOString();
+        nextPaymentDate ?? new Date(agora.getTime() + 30 * 24 * 3600 * 1000).toISOString();
     }
     // cancelada nunca volta: um evento tardio nao ressuscita a assinatura
     const { data: alterada, error: erroSub } = await admin
@@ -183,26 +207,14 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  if (String(tipo) !== "payment") {
-    return concluir({ status: "ignorado", tipo });
+  // tópico payment
+  const ref = externalReference as string;
+  if (!UUID_RE.test(ref)) {
+    // referência que não é pedido nosso: 200 para o MP não entrar em loop
+    return concluir({ status: "ignorado", motivo: "referencia_invalida" });
   }
 
-  const mock = process.env.MP_MOCK === "1" && process.env.VERCEL !== "1";
-  const pagamento = mock
-    ? {
-        status: body.status ?? null,
-        externalReference: body.external_reference ?? null,
-        motivo: body.status ? null : "mock_sem_status",
-      }
-    : await buscarPagamento(externalId);
-  if (!pagamento.status || !pagamento.externalReference) {
-    // não conseguiu processar → grava o motivo; o retry do MP reprocessa
-    return falhar(`pagamento: ${pagamento.motivo ?? "sem_status_ou_referencia"}`);
-  }
-
-  const ref = pagamento.externalReference;
-
-  if (pagamento.status === "approved") {
+  if (status === "approved") {
     // mesma regra da volta do cliente e do botão da logística
     // (src/lib/pagamento-confirmar.ts): troca de status 1x, e-mail 1x,
     // settle idempotente; referência desconhecida vira 200 (sem loop de retry)
@@ -210,19 +222,52 @@ export async function POST(req: NextRequest) {
     if (!r.ok) {
       return falhar(r.motivo);
     }
-  } else if (pagamento.status === "cancelled" || pagamento.status === "rejected") {
+    if (!r.transicionou) {
+      const { data: pedido } = await admin
+        .from("orders")
+        .select("id, status")
+        .eq("id", ref)
+        .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
+        .maybeSingle();
+      if (pedido?.status === "cancelado") {
+        await alertarPagoEmCancelado(admin, ref, externalId);
+        return concluir({ status: "alerta_pago_em_cancelado" });
+      }
+    }
+    return concluir({ status: "processado" });
+  }
+
+  if (status === "rejected") {
+    // recusa não encerra o pedido: o cliente pode pagar de outro jeito
+    return concluir({ status: "processado", pedido: "mantido" });
+  }
+
+  if (status === "cancelled") {
+    // outro pagamento do mesmo pedido aprovado ou em andamento → não cancela
+    if (!mock) {
+      const busca = await buscarPagamentosDoPedido(ref);
+      if (busca.motivo) {
+        return falhar(`busca_pagamentos: ${busca.motivo}`);
+      }
+      const vivo = busca.pagamentos.some(
+        (p) => p.id !== externalId && STATUS_PAGAMENTO_VIVO.includes(p.status ?? "")
+      );
+      if (vivo) {
+        return concluir({ status: "processado", pedido: "mantido" });
+      }
+    }
     const { data: cancelado, error } = await admin
       .from("orders")
       .update({ status: "cancelado", mp_payment_id: externalId })
       .eq("id", ref)
       .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
-      .in("status", ["aguardando_pagamento", "pago"])
+      .in("status", ["aguardando_pagamento"])
       .select("id");
     if (error) {
       return falhar(`pedido_cancelado: ${error.message}`);
     }
-    // aviso de cancelamento (entrega 2): só na transição real, 1x — uma
-    // reentrega do MP não repete (best-effort: nunca derruba o webhook)
+    // aviso de cancelamento (entrega 2): só na transição real, 1x
+    // (best-effort: nunca derruba o webhook)
     if (cancelado && cancelado.length === 1) {
       await notificarStatusPedido(admin, ref, "cancelado");
     }
@@ -238,7 +283,71 @@ export async function POST(req: NextRequest) {
         return falhar(`libera_estoque: ${erroLibera.message}`);
       }
     }
+    return concluir({ status: "processado" });
   }
 
-  return concluir({ status: "processado" });
+  // pending, in_process, refunded, charged_back etc.: só registra
+  return concluir({ status: "processado", pedido: "sem_mudanca" });
+}
+
+// Rastro de falha (17/11/2026): a falha fica em payload._falha; um evento
+// repetido com _falha é reprocessado (retry do MP), sem _falha é duplicado.
+async function registrarEvento(
+  admin: Admin,
+  externalId: string,
+  chave: string,
+  body: CorpoWebhook
+): Promise<"duplicado" | { eventoId: string; falhaAnterior: Falha | null }> {
+  const { data: registrado } = await admin
+    .from("webhook_events")
+    .upsert(
+      {
+        tenant_id: NUVEM_DE_PAPEL_TENANT_ID,
+        provider: "mercadopago",
+        external_id: externalId,
+        event_type: chave,
+        payload: body as unknown as Record<string, unknown>,
+      },
+      { onConflict: "provider,external_id,event_type", ignoreDuplicates: true }
+    )
+    .select("id");
+  if (registrado && registrado.length > 0) {
+    return { eventoId: registrado[0].id as string, falhaAnterior: null };
+  }
+  const { data: existente } = await admin
+    .from("webhook_events")
+    .select("id, payload")
+    .eq("provider", "mercadopago")
+    .eq("external_id", externalId)
+    .eq("event_type", chave)
+    .maybeSingle();
+  const falha = (existente?.payload as { _falha?: Falha } | null)?._falha;
+  if (!existente || !falha) return "duplicado";
+  return { eventoId: existente.id as string, falhaAnterior: falha };
+}
+
+// Pagamento aprovado em pedido já cancelado: o dinheiro entrou e o estoque
+// pode já ter sido liberado. Não reabre sozinho — avisa a gestão (e-mail de
+// avisos + audit_log) para estornar no MP ou reabrir o pedido à mão.
+async function alertarPagoEmCancelado(admin: Admin, pedidoId: string, paymentId: string) {
+  try {
+    await admin.from("audit_log").insert({
+      tenant_id: NUVEM_DE_PAPEL_TENANT_ID,
+      actor_user_id: null,
+      action: "pagamento.aprovado_em_pedido_cancelado",
+      entity: "orders",
+      entity_id: pedidoId,
+      after: { mp_payment_id: paymentId },
+    });
+    const codigo = codigoPedido(pedidoId);
+    await enviarEmail(
+      emailAvisos(),
+      `Pagamento aprovado em pedido cancelado ${codigo}`,
+      `<p>O Mercado Pago aprovou o pagamento <strong>${paymentId}</strong> do pedido <strong>${codigo}</strong>, que já estava cancelado.</p>` +
+        `<p>Ação: estornar o pagamento no painel do Mercado Pago ou reabrir o pedido e conferir o estoque.</p>`,
+      { relatedEntity: "orders", relatedId: pedidoId }
+    );
+  } catch (e) {
+    console.error(`[webhook-mp] alerta pago-em-cancelado falhou pedido=${pedidoId}:`, e);
+  }
 }

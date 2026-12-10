@@ -10,12 +10,16 @@
 // Extras: verificador de CPF/CNPJ (DV) no cadastro, com aviso imediato e
 // trava no botao; CEP busca automatica (ViaCEP) ao sair do campo.
 // Contrato E2E preservado: todos os aria-label e a section "Resumo da venda".
+// 24/11/2026 (Joaquim): busca sob demanda (nada carregado de inicio), venda
+// sem cliente = consumidor final balcao (igual ao PDV), boleto/fiado so com
+// cliente, CPF/CNPJ opcional no comprovante NAO fiscal (orders.documento_cupom).
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { registrarVendaManual } from "@/app/vendas/actions";
-import { documentoValido } from "@/lib/documento";
+import { buscarClientesVendaManual, buscarItensVendaManual } from "@/app/vendas/nova/actions";
+import { cnpjValido, cpfValido, documentoValido } from "@/lib/documento";
 
 export type ItemLista = {
   id: string;
@@ -40,7 +44,18 @@ export type ClienteLista = {
   uf: string | null;
 };
 
-type LinhaCarrinho = { item_id: string; sku: string; name: string; qty: number };
+// a linha guarda os precos: o item pode sair da lista de busca depois
+type LinhaCarrinho = {
+  item_id: string;
+  sku: string;
+  name: string;
+  qty: number;
+  precoVarejo: number;
+  precoAtacado: number | null;
+  estoque: number | null;
+};
+
+const ESPERA_BUSCA_MS = 250;
 
 type EnderecoCompleto = {
   cep: string;
@@ -60,6 +75,9 @@ const METODOS: { valor: string; label: string; parcela: boolean; hint: string }[
   { valor: "boleto", label: "Boleto", parcela: true, hint: "1º vence em 3 dias" },
   { valor: "fiado", label: "Fiado (a prazo)", parcela: true, hint: "1º vence em 30 dias — régua cobra sozinha" },
 ];
+
+// regra de 24/11/2026: sem cliente identificado nao ha boleto nem fiado
+const METODOS_EXIGEM_CLIENTE = ["boleto", "fiado"];
 
 const INPUT: React.CSSProperties = {
   padding: 8,
@@ -135,19 +153,51 @@ function mascaraCep(cep: string): string {
   return d.replace(/^(\d{5})(\d)/, "$1-$2");
 }
 
-export function ConsoleVendaManual({
-  itens,
-  clientes,
-}: {
-  itens: ItemLista[];
-  clientes: ClienteLista[];
-}) {
-  const router = useRouter();
+/** CPF ate 11 digitos, CNPJ a partir do 12o. */
+function mascaraDocumentoLivre(doc: string): string {
+  return mascaraDocumento(doc, somenteDigitos(doc).length > 11);
+}
 
-  // cliente: busca de existente OU cadastro novo PF/PJ
+function precoNoCanal(
+  i: { precoVarejo: number; precoAtacado: number | null },
+  canal: "varejo" | "atacado"
+): number {
+  return canal === "atacado" ? (i.precoAtacado ?? i.precoVarejo) : i.precoVarejo;
+}
+
+// retrato da venda no momento do registro, para o comprovante na tela
+type VendaFeita = {
+  orderId: string;
+  quando: string;
+  itens: { name: string; qty: number; preco: number }[];
+  subtotal: number;
+  desconto: number;
+  total: number;
+  metodo: string;
+  parcelas: number;
+  cliente: string | null; // null = consumidor final (balcao)
+  documentoCupom: string | null;
+  entrega: boolean;
+};
+
+/** "Nova venda" remonta a tela inteira: nenhum estado da venda anterior sobra. */
+export function ConsoleVendaManual() {
+  const [rodada, setRodada] = useState(0);
+  return <ConsoleVendaManualTela key={rodada} onNovaVenda={() => setRodada((r) => r + 1)} />;
+}
+
+function ConsoleVendaManualTela({ onNovaVenda }: { onNovaVenda: () => void }) {
+  const router = useRouter();
+  const [vendaFeita, setVendaFeita] = useState<VendaFeita | null>(null);
+
+  // cliente: opcional. Busca de existente OU cadastro novo PF/PJ; sem nenhum,
+  // a venda vai para o consumidor final (cliente balcao), como no PDV.
   const [modoNovo, setModoNovo] = useState(false);
   const [buscaCliente, setBuscaCliente] = useState("");
-  const [clienteId, setClienteId] = useState<string | null>(null);
+  const [clienteSel, setClienteSel] = useState<ClienteLista | null>(null);
+  const [clientesAchados, setClientesAchados] = useState<ClienteLista[]>([]);
+  const [buscandoClientes, setBuscandoClientes] = useState(false);
+  const [erroBuscaClientes, setErroBuscaClientes] = useState<string | null>(null);
   const [tipoDoc, setTipoDoc] = useState<"fisica" | "juridica">("fisica");
   const [nome, setNome] = useState("");
   const [documento, setDocumento] = useState("");
@@ -162,8 +212,11 @@ export function ConsoleVendaManual({
   const [uf, setUf] = useState("");
   const [buscandoCep, setBuscandoCep] = useState<"cliente" | "entrega" | null>(null);
 
-  // itens
+  // itens: so aparecem depois que o operador digita (2+ letras) ou bipa
   const [buscaItem, setBuscaItem] = useState("");
+  const [itensAchados, setItensAchados] = useState<ItemLista[]>([]);
+  const [buscandoItens, setBuscandoItens] = useState(false);
+  const [erroBuscaItens, setErroBuscaItens] = useState<string | null>(null);
   const [canal, setCanal] = useState<"varejo" | "atacado">("varejo");
   const [carrinho, setCarrinho] = useState<LinhaCarrinho[]>([]);
 
@@ -171,6 +224,10 @@ export function ConsoleVendaManual({
   const [metodo, setMetodo] = useState("pix");
   const [parcelas, setParcelas] = useState(1);
   const [desconto, setDesconto] = useState("");
+
+  // CPF/CNPJ no comprovante nao fiscal (opcional)
+  const [querDocCupom, setQuerDocCupom] = useState(false);
+  const [docCupom, setDocCupom] = useState("");
 
   // entrega: null = retira
   const [modoEntrega, setModoEntrega] = useState<"retira" | "entrega">("retira");
@@ -195,45 +252,75 @@ export function ConsoleVendaManual({
   const refBuscaCliente = useRef<HTMLInputElement>(null);
   const refNome = useRef<HTMLInputElement>(null);
   const refECep = useRef<HTMLInputElement>(null);
+  // so a resposta da busca mais recente vale (digitacao rapida dispara varias)
+  const seqItens = useRef(0);
+  const seqClientes = useRef(0);
 
-  const clientesFiltrados = useMemo(() => {
-    const t = buscaCliente.trim().toLowerCase();
-    const base = clientes.slice(0, 8);
-    if (!t) return base;
-    return clientes
-      .filter((c) =>
-        [c.nome, c.documento ?? "", c.telefone ?? ""].some((v) =>
-          String(v).toLowerCase().includes(t)
-        )
-      )
-      .slice(0, 8);
-  }, [buscaCliente, clientes]);
+  // busca de produto com espera: campo vazio ou 1 letra = nenhuma lista
+  useEffect(() => {
+    const termo = buscaItem.trim();
+    const minha = ++seqItens.current;
+    if (termo.length < 2) {
+      setItensAchados([]);
+      setBuscandoItens(false);
+      setErroBuscaItens(null);
+      return;
+    }
+    setBuscandoItens(true);
+    const t = setTimeout(async () => {
+      const r = await buscarItensVendaManual(termo);
+      if (minha !== seqItens.current) return;
+      setBuscandoItens(false);
+      setErroBuscaItens(r.ok ? null : (r.erro ?? "Falha na busca de produtos."));
+      setItensAchados(r.itens);
+    }, ESPERA_BUSCA_MS);
+    return () => clearTimeout(t);
+  }, [buscaItem]);
 
-  const itensFiltrados = useMemo(() => {
-    const t = buscaItem.trim().toLowerCase();
-    const base = itens.slice(0, 10);
-    if (!t) return base;
-    return itens
-      .filter((i) => i.sku.toLowerCase().includes(t) || i.name.toLowerCase().includes(t))
-      .slice(0, 10);
-  }, [buscaItem, itens]);
+  // busca de cliente com espera: so aparece quem o operador procurar
+  useEffect(() => {
+    const termo = buscaCliente.trim();
+    const minha = ++seqClientes.current;
+    if (termo.length < 2) {
+      setClientesAchados([]);
+      setBuscandoClientes(false);
+      setErroBuscaClientes(null);
+      return;
+    }
+    setBuscandoClientes(true);
+    const t = setTimeout(async () => {
+      const r = await buscarClientesVendaManual(termo);
+      if (minha !== seqClientes.current) return;
+      setBuscandoClientes(false);
+      setErroBuscaClientes(r.ok ? null : (r.erro ?? "Falha na busca de clientes."));
+      setClientesAchados(r.clientes);
+    }, ESPERA_BUSCA_MS);
+    return () => clearTimeout(t);
+  }, [buscaCliente]);
 
-  const precoDe = (i: ItemLista) =>
-    canal === "atacado" ? (i.precoAtacado ?? i.precoVarejo) : i.precoVarejo;
+  const precoDe = (i: { precoVarejo: number; precoAtacado: number | null }) => precoNoCanal(i, canal);
 
-  const subtotal = carrinho.reduce((a, l) => {
-    const it = itens.find((i) => i.id === l.item_id);
-    return a + (it ? precoDe(it) * l.qty : 0);
-  }, 0);
+  const subtotal = carrinho.reduce((a, l) => a + precoDe(l) * l.qty, 0);
   const descValor = Math.max(0, Number(somenteDigitos(desconto) ? desconto.replace(",", ".") : "0") || 0);
   const total = Math.max(0, subtotal - descValor);
   const aceitaParcela = METODOS.find((m) => m.valor === metodo)?.parcela ?? false;
   const totalUnidades = carrinho.reduce((a, l) => a + l.qty, 0);
 
+  // sem cliente = consumidor final (balcao)
+  const semCliente = !modoNovo && !clienteSel;
+  const metodoTravado = semCliente && METODOS_EXIGEM_CLIENTE.includes(metodo);
+
   // verificador de CPF/CNPJ: avisa na hora e trava o envio
   const docDigitos = somenteDigitos(documento);
   const docDvOk =
     docDigitos.length === 0 || documentoValido(tipoDoc, documento);
+
+  // CPF/CNPJ do comprovante: 11 = CPF, 14 = CNPJ, sempre com DV
+  const docCupomDigitos = somenteDigitos(docCupom);
+  const docCupomOk =
+    (docCupomDigitos.length === 11 && cpfValido(docCupomDigitos)) ||
+    (docCupomDigitos.length === 14 && cnpjValido(docCupomDigitos));
+  const docCupomPronto = !querDocCupom || docCupomOk;
 
   function addItem(i: ItemLista) {
     setCarrinho((c) => {
@@ -241,8 +328,62 @@ export function ConsoleVendaManual({
       if (achada) {
         return c.map((l) => (l.item_id === i.id ? { ...l, qty: l.qty + 1 } : l));
       }
-      return [...c, { item_id: i.id, sku: i.sku, name: i.name, qty: 1 }];
+      return [
+        ...c,
+        {
+          item_id: i.id,
+          sku: i.sku,
+          name: i.name,
+          qty: 1,
+          precoVarejo: i.precoVarejo,
+          precoAtacado: i.precoAtacado,
+          estoque: i.estoque,
+        },
+      ];
     });
+  }
+
+  /** Enter no campo: codigo de barras ou SKU inteiro entra direto no carrinho. */
+  async function aoEnterProduto() {
+    const termo = buscaItem.trim();
+    if (termo.length < 2) return;
+    const minha = ++seqItens.current; // cancela a busca com espera em curso
+    setBuscandoItens(true);
+    const r = await buscarItensVendaManual(termo);
+    if (minha !== seqItens.current) return;
+    setBuscandoItens(false);
+    setErroBuscaItens(r.ok ? null : (r.erro ?? "Falha na busca de produtos."));
+    const unico = r.exato && r.itens.length === 1 ? r.itens[0] : null;
+    if (unico && (unico.estoque ?? 1) > 0) {
+      addItem(unico);
+      setBuscaItem("");
+      setItensAchados([]);
+      return;
+    }
+    setItensAchados(r.itens);
+  }
+
+  function escolherCliente(c: ClienteLista) {
+    setClienteSel(c);
+    setAviso(null);
+  }
+
+  function tirarCliente() {
+    setClienteSel(null);
+    setBuscaCliente("");
+    setClientesAchados([]);
+  }
+
+  function responderDocCupom(sim: boolean) {
+    setQuerDocCupom(sim);
+    if (!sim) {
+      setDocCupom("");
+      return;
+    }
+    // atalho: cliente escolhido com documento ja preenche o campo
+    if (!docCupom && clienteSel?.documento) {
+      setDocCupom(mascaraDocumentoLivre(clienteSel.documento));
+    }
   }
 
   function mudarQtd(item_id: string, delta: number) {
@@ -254,7 +395,7 @@ export function ConsoleVendaManual({
   }
 
   function preencherEntregaDoCliente() {
-    const c = clientes.find((x) => x.id === clienteId);
+    const c = clienteSel;
     if (!c) return;
     // so cidade/uf do cadastro; rua/numero o operador digita na hora
     setECidade(c.cidade ?? "");
@@ -312,7 +453,7 @@ export function ConsoleVendaManual({
       if (!(cep || logradouro || cidade || uf)) return null;
       return { cep, logradouro, numero, complemento, bairro, cidade, uf };
     }
-    const c = clientes.find((x) => x.id === clienteId);
+    const c = clienteSel;
     if (!c || !(c.cep || c.logradouro || c.cidade)) return null;
     return {
       cep: c.cep ?? "",
@@ -369,7 +510,7 @@ export function ConsoleVendaManual({
         parcelas: aceitaParcela ? parcelas : 1,
         desconto: descValor,
         itens: carrinho.map((l) => ({ item_id: l.item_id, quantity: l.qty })),
-        clienteExistenteId: modoNovo ? null : clienteId,
+        clienteExistenteId: modoNovo ? null : (clienteSel?.id ?? null),
         clienteNovo: modoNovo
           ? { tipo: tipoDoc, nome, documento, telefone, whatsapp, cep, logradouro, numero, complemento, bairro, cidade, uf }
           : null,
@@ -388,13 +529,26 @@ export function ConsoleVendaManual({
                 observacao: eObservacao,
               }
             : null,
+        documentoCupom: querDocCupom ? docCupomDigitos : null,
       });
       if (!resultado.ok) {
         setAviso({ tipo: "erro", texto: resultado.erro });
         return;
       }
       setAviso({ tipo: "ok", texto: resultado.msg });
-      setTimeout(() => router.push("/vendas"), 1200);
+      setVendaFeita({
+        orderId: resultado.orderId,
+        quando: new Date().toLocaleString("pt-BR"),
+        itens: carrinho.map((l) => ({ name: l.name, qty: l.qty, preco: precoDe(l) })),
+        subtotal,
+        desconto: descValor,
+        total: resultado.total,
+        metodo,
+        parcelas: aceitaParcela ? parcelas : 1,
+        cliente: modoNovo ? nome.trim() : (clienteSel?.nome ?? null),
+        documentoCupom: querDocCupom ? docCupomDigitos : null,
+        entrega: resultado.entrega,
+      });
     } finally {
       setEnviando(false);
     }
@@ -403,9 +557,12 @@ export function ConsoleVendaManual({
   const prontoParaEnviar =
     carrinho.length > 0 &&
     !enviando &&
-    (modoNovo
-      ? nome.trim() && docDvOk && somenteDigitos(telefone).length >= 10
-      : !!clienteId) &&
+    !vendaFeita && // comprovante na tela: Ctrl+Enter nao grava de novo
+
+    // cliente e opcional; cadastro novo, se aberto, precisa estar completo
+    (!modoNovo || (nome.trim() && docDvOk && somenteDigitos(telefone).length >= 10)) &&
+    !metodoTravado &&
+    docCupomPronto &&
     (modoEntrega === "retira" || eLogradouro.trim());
 
   // atalhos de teclado do balcao (mesmo espirito das teclas de funcao)
@@ -429,7 +586,7 @@ export function ConsoleVendaManual({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prontoParaEnviar, carrinho, metodo, parcelas, desconto, canal, modoNovo, nome, documento, telefone, whatsapp, cep, logradouro, numero, complemento, bairro, cidade, uf, modoEntrega, eCep, eLogradouro, eNumero, eComplemento, eBairro, eCidade, eUf, eTransportadora, ePrazo, eObservacao]);
+  }, [prontoParaEnviar, carrinho, metodo, parcelas, desconto, canal, modoNovo, clienteSel, querDocCupom, docCupom, nome, documento, telefone, whatsapp, cep, logradouro, numero, complemento, bairro, cidade, uf, modoEntrega, eCep, eLogradouro, eNumero, eComplemento, eBairro, eCidade, eUf, eTransportadora, ePrazo, eObservacao]);
 
   return (
     <div style={{ maxWidth: 1240, margin: "0 auto", padding: "24px 24px 40px" }}>
@@ -441,6 +598,12 @@ export function ConsoleVendaManual({
         @media (max-width: 1000px) {
           .vman-grid { grid-template-columns: minmax(0, 1fr); }
           .vman-lado { position: static; }
+        }
+        @media print {
+          body * { visibility: hidden; }
+          .vman-comprovante, .vman-comprovante * { visibility: visible; }
+          .vman-comprovante { position: absolute; left: 0; top: 0; width: 100%; border: none !important; }
+          .vman-nao-imprime { display: none !important; }
         }
       `}</style>
       <PageHeader
@@ -467,7 +630,16 @@ export function ConsoleVendaManual({
         </div>
       )}
 
+      {vendaFeita && (
+        <ComprovanteVenda
+          venda={vendaFeita}
+          onNovaVenda={onNovaVenda}
+          onIrParaVendas={() => router.push("/vendas")}
+        />
+      )}
+
       {/* ================================================= esquerda ======== */}
+      {!vendaFeita && (
       <div className="vman-grid">
         <div style={{ display: "grid", gap: 16, minWidth: 0 }}>
           {/* ------------------------------------------------ 1. itens ---- */}
@@ -499,14 +671,23 @@ export function ConsoleVendaManual({
             <input
               ref={refBuscaItem}
               aria-label="Buscar produto"
-              placeholder="SKU ou nome do produto…  (F4 volta o foco pra cá)"
+              placeholder="Código de barras, SKU ou nome…  (Enter adiciona o código exato · F4 volta o foco)"
               value={buscaItem}
               onChange={(e) => setBuscaItem(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void aoEnterProduto();
+                }
+              }}
               style={{ ...INPUT, width: "100%", marginBottom: 10 }}
             />
 
-            <div style={{ display: "grid", gap: 6, marginBottom: carrinho.length ? 14 : 0 }}>
-              {itensFiltrados.map((i) => (
+            <div
+              aria-label="Resultados da busca de produto"
+              style={{ display: "grid", gap: 6, marginBottom: 14 }}
+            >
+              {itensAchados.map((i) => (
                 <div
                   key={i.id}
                   style={{
@@ -545,9 +726,20 @@ export function ConsoleVendaManual({
                   </div>
                 </div>
               ))}
-              {itensFiltrados.length === 0 && (
+              {buscandoItens && (
+                <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>Buscando produtos…</div>
+              )}
+              {!buscandoItens && erroBuscaItens && (
+                <div style={{ fontSize: 13, color: "#991B1B", fontWeight: 700 }}>{erroBuscaItens}</div>
+              )}
+              {!buscandoItens && !erroBuscaItens && buscaItem.trim().length >= 2 && itensAchados.length === 0 && (
                 <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>
-                  Nenhum produto encontrado para “{buscaItem}”.
+                  Nenhum produto encontrado para “{buscaItem.trim()}”.
+                </div>
+              )}
+              {buscaItem.trim().length < 2 && (
+                <div style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>
+                  Bipe o código de barras ou digite 2 letras do nome/SKU para buscar.
                 </div>
               )}
             </div>
@@ -587,7 +779,6 @@ export function ConsoleVendaManual({
                 </div>
               ) : (
                 carrinho.map((l, idx) => {
-                  const it = itens.find((i) => i.id === l.item_id);
                   return (
                     <div
                       key={l.item_id}
@@ -605,9 +796,12 @@ export function ConsoleVendaManual({
                       <span style={{ minWidth: 0 }}>
                         <strong>{l.name}</strong>
                         <span style={{ color: "var(--ink-soft)", marginLeft: 8 }}>{l.sku}</span>
-                        {it && (
-                          <span style={{ color: "var(--ink-soft)", marginLeft: 8 }}>
-                            {brl(precoDe(it))} un.
+                        <span style={{ color: "var(--ink-soft)", marginLeft: 8 }}>
+                          {brl(precoDe(l))} un.
+                        </span>
+                        {l.estoque !== null && l.qty > l.estoque && (
+                          <span style={{ color: "#991B1B", marginLeft: 8, fontWeight: 700 }}>
+                            acima do estoque ({l.estoque})
                           </span>
                         )}
                       </span>
@@ -631,7 +825,7 @@ export function ConsoleVendaManual({
                         </button>
                       </span>
                       <span style={{ justifySelf: "end", fontWeight: 800 }}>
-                        {brl((it ? precoDe(it) : 0) * l.qty)}
+                        {brl(precoDe(l) * l.qty)}
                       </span>
                     </div>
                   );
@@ -642,7 +836,23 @@ export function ConsoleVendaManual({
 
           {/* ------------------------------------------------ 2. cliente -- */}
           <section style={CARD}>
-            <div style={LEGENDA}>Cliente</div>
+            <div style={LEGENDA}>Cliente (opcional)</div>
+            {semCliente && (
+              <div
+                aria-label="Sem cliente - consumidor final"
+                style={{
+                  background: "#F1F5F9",
+                  border: "1.5px dashed var(--border)",
+                  borderRadius: 10,
+                  padding: "8px 12px",
+                  fontSize: 13,
+                  marginBottom: 12,
+                }}
+              >
+                <strong>Sem cliente — consumidor final (balcão).</strong> Pix, dinheiro, débito e
+                crédito liberados. Boleto e fiado só com cliente identificado.
+              </div>
+            )}
             <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
               <button
                 type="button"
@@ -677,6 +887,49 @@ export function ConsoleVendaManual({
 
             {!modoNovo ? (
               <div>
+                {clienteSel && (
+                  <div
+                    aria-label="Cliente selecionado"
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 10,
+                      flexWrap: "wrap",
+                      background: "#FCE7F3",
+                      border: "1.5px solid var(--pink-600)",
+                      borderRadius: 10,
+                      padding: "8px 12px",
+                      fontSize: 13,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <span>
+                      <strong>{clienteSel.nome}</strong>
+                      {clienteSel.documento && (
+                        <span style={{ color: "var(--ink-soft)", marginLeft: 8 }}>
+                          {clienteSel.documento.length === 14 ? "CNPJ " : "CPF "}
+                          {clienteSel.documento}
+                        </span>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Remover cliente selecionado"
+                      onClick={tirarCliente}
+                      style={{
+                        ...BTN_PRIMARIO,
+                        padding: "4px 12px",
+                        fontSize: 12,
+                        background: "#FFF",
+                        color: "var(--ink-soft)",
+                        border: "1.5px solid var(--border)",
+                      }}
+                    >
+                      Vender sem cliente
+                    </button>
+                  </div>
+                )}
                 <input
                   ref={refBuscaCliente}
                   aria-label="Buscar cliente"
@@ -686,18 +939,18 @@ export function ConsoleVendaManual({
                   style={{ ...INPUT, width: "100%", marginBottom: 10 }}
                 />
                 <div style={{ display: "grid", gap: 6 }}>
-                  {clientesFiltrados.map((c) => (
+                  {clientesAchados.map((c) => (
                     <button
                       key={c.id}
                       type="button"
                       aria-label={`Selecionar cliente ${c.nome}`}
-                      onClick={() => setClienteId(c.id)}
+                      onClick={() => escolherCliente(c)}
                       style={{
                         textAlign: "left",
                         padding: "8px 12px",
                         borderRadius: 10,
-                        border: `1.5px solid ${clienteId === c.id ? "var(--pink-600)" : "var(--border)"}`,
-                        background: clienteId === c.id ? "#FCE7F3" : "#FFF",
+                        border: `1.5px solid ${clienteSel?.id === c.id ? "var(--pink-600)" : "var(--border)"}`,
+                        background: clienteSel?.id === c.id ? "#FCE7F3" : "#FFF",
                         cursor: "pointer",
                         fontSize: 13,
                       }}
@@ -712,11 +965,20 @@ export function ConsoleVendaManual({
                       {c.telefone && <span style={{ color: "var(--ink-soft)", marginLeft: 8 }}>☎ {c.telefone}</span>}
                     </button>
                   ))}
-                  {clientesFiltrados.length === 0 && (
-                    <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>
-                      Nenhum cliente encontrado — use “Novo cadastro (na hora)”.
-                    </div>
+                  {buscandoClientes && (
+                    <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>Buscando clientes…</div>
                   )}
+                  {!buscandoClientes && erroBuscaClientes && (
+                    <div style={{ fontSize: 13, color: "#991B1B", fontWeight: 700 }}>{erroBuscaClientes}</div>
+                  )}
+                  {!buscandoClientes &&
+                    !erroBuscaClientes &&
+                    buscaCliente.trim().length >= 2 &&
+                    clientesAchados.length === 0 && (
+                      <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>
+                        Nenhum cliente encontrado — use “Novo cadastro (na hora)” ou venda sem cliente.
+                      </div>
+                    )}
                 </div>
               </div>
             ) : (
@@ -878,7 +1140,7 @@ export function ConsoleVendaManual({
               >
                 Entregar
               </button>
-              {modoEntrega === "entrega" && !modoNovo && clienteId && (
+              {modoEntrega === "entrega" && !modoNovo && clienteSel && (
                 <button
                   type="button"
                   aria-label="Preencher cidade e UF do cadastro"
@@ -1021,31 +1283,44 @@ export function ConsoleVendaManual({
           <section style={CARD}>
             <div style={LEGENDA}>Pagamento</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8, marginBottom: 12 }}>
-              {METODOS.map((m) => (
-                <button
-                  key={m.valor}
-                  type="button"
-                  aria-label={`Pagamento ${m.label}`}
-                  onClick={() => {
-                    setMetodo(m.valor);
-                    if (!m.parcela) setParcelas(1);
-                  }}
-                  style={{
-                    textAlign: "left",
-                    padding: "8px 12px",
-                    borderRadius: 10,
-                    border: `1.5px solid ${metodo === m.valor ? "var(--pink-600)" : "var(--border)"}`,
-                    background: metodo === m.valor ? "#FCE7F3" : "#FFF",
-                    cursor: "pointer",
-                    fontSize: 13,
-                    fontWeight: metodo === m.valor ? 800 : 600,
-                  }}
-                >
-                  {m.label}
-                  <div style={{ fontSize: 11, fontWeight: 500, color: "var(--ink-soft)" }}>{m.hint}</div>
-                </button>
-              ))}
+              {METODOS.map((m) => {
+                const travado = semCliente && METODOS_EXIGEM_CLIENTE.includes(m.valor);
+                return (
+                  <button
+                    key={m.valor}
+                    type="button"
+                    aria-label={`Pagamento ${m.label}`}
+                    disabled={travado}
+                    title={travado ? "Escolha ou cadastre um cliente para usar esta forma" : undefined}
+                    onClick={() => {
+                      setMetodo(m.valor);
+                      if (!m.parcela) setParcelas(1);
+                    }}
+                    style={{
+                      textAlign: "left",
+                      padding: "8px 12px",
+                      borderRadius: 10,
+                      border: `1.5px solid ${metodo === m.valor ? "var(--pink-600)" : "var(--border)"}`,
+                      background: metodo === m.valor ? "#FCE7F3" : "#FFF",
+                      cursor: travado ? "not-allowed" : "pointer",
+                      opacity: travado ? 0.45 : 1,
+                      fontSize: 13,
+                      fontWeight: metodo === m.valor ? 800 : 600,
+                    }}
+                  >
+                    {m.label}
+                    <div style={{ fontSize: 11, fontWeight: 500, color: "var(--ink-soft)" }}>
+                      {travado ? "só com cliente identificado" : m.hint}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
+            {metodoTravado && (
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: "#DC2626", marginBottom: 10 }}>
+                Boleto e fiado exigem cliente: escolha um cliente ou troque a forma de pagamento.
+              </div>
+            )}
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
               {aceitaParcela && (
                 <label style={{ fontSize: 13 }}>
@@ -1116,6 +1391,61 @@ export function ConsoleVendaManual({
               </span>
               <span style={{ fontSize: 30, fontWeight: 900, color: "var(--navy)" }}>{brl(total)}</span>
             </div>
+
+            {/* comprovante nao fiscal: CPF/CNPJ opcional (nao e NFC-e nem DANFE) */}
+            <div
+              style={{ marginTop: 12, paddingTop: 10, borderTop: "1.5px solid var(--border)" }}
+              aria-label="Comprovante não fiscal"
+            >
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>Quer CPF ou CNPJ no cupom?</div>
+              <div style={{ display: "flex", gap: 8, marginBottom: querDocCupom ? 8 : 0 }}>
+                {([false, true] as const).map((sim) => (
+                  <button
+                    key={String(sim)}
+                    type="button"
+                    aria-label={`CPF ou CNPJ no cupom: ${sim ? "Sim" : "Não"}`}
+                    aria-pressed={querDocCupom === sim}
+                    onClick={() => responderDocCupom(sim)}
+                    style={{
+                      ...BTN_PRIMARIO,
+                      padding: "4px 16px",
+                      fontSize: 12.5,
+                      background: querDocCupom === sim ? "var(--navy)" : "#FFF",
+                      color: querDocCupom === sim ? "#FFF" : "var(--ink-soft)",
+                      border: querDocCupom === sim ? "none" : "1.5px solid var(--border)",
+                    }}
+                  >
+                    {sim ? "Sim" : "Não"}
+                  </button>
+                ))}
+              </div>
+              {querDocCupom && (
+                <>
+                  <input
+                    aria-label="CPF ou CNPJ do comprovante"
+                    placeholder="CPF ou CNPJ"
+                    inputMode="numeric"
+                    value={docCupom}
+                    onChange={(e) => setDocCupom(mascaraDocumentoLivre(e.target.value))}
+                    style={{
+                      ...INPUT,
+                      width: "100%",
+                      borderColor: docCupomDigitos.length > 0 && !docCupomOk ? "#DC2626" : "var(--border)",
+                    }}
+                  />
+                  {docCupomDigitos.length > 0 && !docCupomOk && (
+                    <div style={{ fontSize: 12, fontWeight: 700, color: "#DC2626", marginTop: 4 }}>
+                      {docCupomDigitos.length === 11 || docCupomDigitos.length === 14
+                        ? "Dígito verificador inválido — confira os números."
+                        : "CPF tem 11 dígitos; CNPJ tem 14."}
+                    </div>
+                  )}
+                </>
+              )}
+              <div style={{ fontSize: 11.5, color: "var(--ink-soft)", marginTop: 6 }}>
+                Comprovante não fiscal. O documento sai só neste comprovante, não vai para cadastro.
+              </div>
+            </div>
             <button
               type="button"
               aria-label="Registrar venda"
@@ -1138,6 +1468,111 @@ export function ConsoleVendaManual({
           </section>
         </div>
       </div>
+      )}
     </div>
+  );
+}
+
+/** Comprovante NAO fiscal na tela, com impressao. Nao e NFC-e nem DANFE. */
+function ComprovanteVenda({
+  venda,
+  onNovaVenda,
+  onIrParaVendas,
+}: {
+  venda: VendaFeita;
+  onNovaVenda: () => void;
+  onIrParaVendas: () => void;
+}) {
+  const codigo = `PED-${venda.orderId.slice(0, 8).toUpperCase()}`;
+  const metodo = METODOS.find((m) => m.valor === venda.metodo)?.label ?? venda.metodo;
+  const doc = venda.documentoCupom;
+  const linha: React.CSSProperties = { display: "flex", justifyContent: "space-between", gap: 12 };
+  return (
+    <section
+      aria-label="Comprovante"
+      className="vman-comprovante"
+      style={{ ...CARD, maxWidth: 460, margin: "0 auto 16px", background: "#FFF", fontSize: 13.5 }}
+    >
+      <div style={{ textAlign: "center", marginBottom: 10 }}>
+        <div style={{ fontWeight: 900, fontSize: 16 }}>Nuvem de Papel</div>
+        <div style={{ fontWeight: 800, textTransform: "uppercase", letterSpacing: 0.6, fontSize: 12 }}>
+          Comprovante não fiscal
+        </div>
+        <div style={{ color: "var(--ink-soft)", fontSize: 12 }}>
+          {codigo} · {venda.quando}
+        </div>
+      </div>
+      <div style={{ borderTop: "1px dashed var(--border)", padding: "8px 0" }}>
+        <div>
+          <strong>Cliente:</strong> {venda.cliente ?? "Consumidor final"}
+        </div>
+        {doc && (
+          <div aria-label="Documento no comprovante">
+            <strong>{doc.length === 14 ? "CNPJ" : "CPF"}:</strong> {mascaraDocumentoLivre(doc)}
+          </div>
+        )}
+      </div>
+      <div style={{ borderTop: "1px dashed var(--border)", padding: "8px 0", display: "grid", gap: 4 }}>
+        {venda.itens.map((l, idx) => (
+          <div key={idx} style={linha}>
+            <span>
+              {l.qty}× {l.name} <span style={{ color: "var(--ink-soft)" }}>({brl(l.preco)} un.)</span>
+            </span>
+            <span>{brl(l.preco * l.qty)}</span>
+          </div>
+        ))}
+      </div>
+      <div style={{ borderTop: "1px dashed var(--border)", padding: "8px 0", display: "grid", gap: 4 }}>
+        <div style={linha}>
+          <span>Subtotal</span>
+          <span>{brl(venda.subtotal)}</span>
+        </div>
+        {venda.desconto > 0 && (
+          <div style={linha}>
+            <span>Desconto</span>
+            <span>−{brl(venda.desconto)}</span>
+          </div>
+        )}
+        <div style={{ ...linha, fontWeight: 900, fontSize: 16 }}>
+          <span>TOTAL</span>
+          <span>{brl(venda.total)}</span>
+        </div>
+        <div style={linha}>
+          <span>Pagamento</span>
+          <span>
+            {metodo}
+            {venda.parcelas > 1 ? ` em ${venda.parcelas}x` : ""}
+          </span>
+        </div>
+        <div style={linha}>
+          <span>Entrega</span>
+          <span>{venda.entrega ? "agendada" : "retirada no balcão"}</span>
+        </div>
+      </div>
+      <div style={{ borderTop: "1px dashed var(--border)", paddingTop: 8, fontSize: 11.5, color: "var(--ink-soft)", textAlign: "center" }}>
+        Documento sem valor fiscal.
+      </div>
+      <div className="vman-nao-imprime" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+        <button
+          type="button"
+          aria-label="Imprimir comprovante"
+          onClick={() => window.print()}
+          style={{ ...BTN_PRIMARIO, background: "var(--navy)" }}
+        >
+          Imprimir
+        </button>
+        <button type="button" aria-label="Nova venda" onClick={onNovaVenda} style={BTN_PRIMARIO}>
+          Nova venda
+        </button>
+        <button
+          type="button"
+          aria-label="Ir para Vendas"
+          onClick={onIrParaVendas}
+          style={{ ...BTN_PRIMARIO, background: "#FFF", color: "var(--ink-soft)", border: "1.5px solid var(--border)" }}
+        >
+          Ir para Vendas
+        </button>
+      </div>
+    </section>
   );
 }

@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
 import { PAPEIS_GESTAO } from "@/lib/rbac";
-import { documentoValido } from "@/lib/documento";
+import { cnpjValido, cpfValido, documentoValido } from "@/lib/documento";
 import {
   montarChave44,
   montarXmlNfe,
@@ -1363,6 +1363,9 @@ export type EntradaVendaManual = {
   clienteExistenteId: string | null;
   clienteNovo: ClienteNovoManual | null;
   entrega: EntregaManual | null; // null = retira no balcao
+  // CPF/CNPJ impresso no comprovante NAO fiscal (0061). Vazio = recibo simples.
+  // Fica so no pedido (orders.documento_cupom), nunca no cadastro do cliente.
+  documentoCupom?: string | null;
 };
 
 export type ResultadoVendaManual =
@@ -1370,7 +1373,24 @@ export type ResultadoVendaManual =
   | { ok: false; erro: string };
 
 const METODOS_MANUAL = ["dinheiro", "pix", "debito", "cartao", "boleto", "fiado"];
+// Boleto e fiado: regra da venda sem cadastro ainda a confirmar com o Joaquim
+// (24/11/2026) - continuam exigindo cliente identificado (a RPC 0061 tambem recusa).
+const METODOS_EXIGEM_CLIENTE = ["boleto", "fiado"];
 const CANAIS_MANUAL = ["varejo", "atacado"];
+
+// Codigos de erro da RPC manual_register_sale traduzidos para o operador.
+function traduzirErroVendaManual(msg: string): string {
+  if (msg.includes("BALCAO_AUSENTE")) {
+    return "Cliente balcão não encontrado no cadastro. Avise o suporte.";
+  }
+  if (msg.includes("CLIENTE_OBRIGATORIO_PRAZO")) {
+    return "Boleto e fiado exigem cliente identificado.";
+  }
+  if (msg.includes("DOCUMENTO_CUPOM_INVALIDO")) {
+    return "CPF/CNPJ do comprovante inválido.";
+  }
+  return `Falha ao registrar a venda: ${msg}`;
+}
 
 function somenteDigitos(v: string): string {
   return (v ?? "").replace(/\D/g, "");
@@ -1411,11 +1431,28 @@ export async function registrarVendaManual(
     }
   }
 
-  // cliente: existente OU criacao rapida (os dois nao, e pelo menos um)
+  // cliente: existente, criacao rapida ou NENHUM (= consumidor final balcao,
+  // igual ao PDV: a RPC 0061 usa o cliente balcao@ do tenant, sem criar nada).
   const temExistente = UUID.test(entrada?.clienteExistenteId ?? "");
   const novo = entrada?.clienteNovo ?? null;
-  if (!temExistente && !novo) {
-    return { ok: false, erro: "Escolha um cliente ou cadastre um novo." };
+  if (temExistente && novo) {
+    return { ok: false, erro: "Escolha um cliente OU cadastre um novo, não os dois." };
+  }
+  const consumidorFinal = !temExistente && !novo;
+  if (consumidorFinal && METODOS_EXIGEM_CLIENTE.includes(entrada.metodo)) {
+    return { ok: false, erro: "Boleto e fiado exigem cliente identificado." };
+  }
+
+  // CPF/CNPJ no comprovante: opcional, so digitos, DV conferido aqui (o banco
+  // confere so o formato 11/14).
+  const docCupom = somenteDigitos(String(entrada?.documentoCupom ?? ""));
+  if (docCupom) {
+    const ok =
+      (docCupom.length === 11 && cpfValido(docCupom)) ||
+      (docCupom.length === 14 && cnpjValido(docCupom));
+    if (!ok) {
+      return { ok: false, erro: "CPF/CNPJ do comprovante inválido: confira os dígitos." };
+    }
   }
   let clienteNovo: ClienteNovoManual | null = null;
   if (novo) {
@@ -1494,14 +1531,16 @@ export async function registrarVendaManual(
         }
       : null,
     p_idempotency_key: crypto.randomUUID(),
+    p_documento_cupom: docCupom || null,
   });
-  if (error) return { ok: false, erro: `Falha ao registrar a venda: ${error.message}` };
+  if (error) return { ok: false, erro: traduzirErroVendaManual(error.message) };
 
   const res = data as {
     order_id?: string;
     total?: number;
     entrega_id?: string | null;
     duplicate?: boolean;
+    consumidor_final?: boolean;
   };
   const orderId = String(res?.order_id ?? "");
   const total = Number(res?.total ?? 0);
@@ -1520,6 +1559,8 @@ export async function registrarVendaManual(
       itens: itens.length,
       entrega: !!res?.entrega_id,
       duplicate: !!res?.duplicate,
+      consumidor_final: res?.consumidor_final ?? consumidorFinal,
+      documento_cupom: docCupom || null,
     },
   });
 
