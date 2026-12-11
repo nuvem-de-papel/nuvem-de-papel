@@ -5,7 +5,12 @@
  * (titulo liquidado + parcela paga), PJ fiado 3x com entrega (titulo aberto +
  * 3 parcelas na regua de cobranca + linha na Expedicao), cliente existente
  * pela busca com cartao 2x, origem "Manual" na coluna da aba Vendas,
- * idempotencia, trava de estoque; limpeza no fim. */
+ * idempotencia, trava de estoque; limpeza no fim.
+ * K (0061, 24/11/2026): busca sob demanda (nada listado antes de digitar),
+ * Enter com SKU exato adiciona, venda pix SEM cliente vai para o cliente
+ * balcao, boleto/fiado travados sem cliente, CPF/CNPJ do comprovante com DV
+ * (invalido trava o botao; valido grava em orders.documento_cupom e nunca no
+ * cadastro do balcao), RPC recusa documento malformado e prazo sem cliente. */
 const { chromium } = require("playwright-core");
 const { createClient } = require("@supabase/supabase-js");
 const fs = require("fs");
@@ -136,7 +141,16 @@ async function main() {
       .innerText({ timeout: 15000 })
       .catch(() => "");
     check("B1 aviso de sucesso (retira no balcao)", /retirada no balcão/i.test(aviso1), aviso1.slice(0, 90));
-    await page.waitForURL((u) => u.pathname === "/vendas", { timeout: 15000 }).catch(() => {});
+    const comp1 = await page
+      .locator('section[aria-label="Comprovante"]')
+      .innerText({ timeout: 15000 })
+      .catch(() => "");
+    check(
+      "B1b comprovante nao fiscal na tela com cliente e total",
+      /comprovante não fiscal/i.test(comp1) && comp1.includes(NOME_PF) && /46,80/.test(comp1) &&
+        !/cupom fiscal|nfc-e/i.test(comp1),
+      comp1.slice(0, 120).replace(/\s+/g, " ")
+    );
 
     const { data: cliB } = await admin.from("customers").select("id").eq("documento", CPF_PF).maybeSingle();
     const { data: ped1 } = await admin
@@ -489,6 +503,140 @@ async function main() {
       "J10 cancelar de novo nao duplica estorno",
       !rDup.error && rDup.data?.ja_cancelada === true && rDup.data?.estornos === 0 && (estDup ?? []).length === 1,
       JSON.stringify({ e: rDup.error?.message, d: rDup.data })
+    );
+
+    // K) venda direta sem cadastro + CPF/CNPJ no comprovante (0061) -----------
+    const { data: balcao } = await admin
+      .from("customers")
+      .select("id, documento")
+      .eq("tenant_id", TENANT)
+      .eq("email", "balcao@nuvemdepapel.com.br")
+      .maybeSingle();
+    check("K0 cliente balcao existe no tenant", !!balcao?.id);
+
+    await page.goto(BASE + "/vendas/nova", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(800); // mais que a espera da busca (250 ms)
+    check(
+      "K1 tela abre sem lista de produtos nem de clientes",
+      (await page.locator('button[aria-label^="Adicionar "]').count()) === 0 &&
+        (await page.locator('button[aria-label^="Selecionar cliente "]').count()) === 0
+    );
+    await page.fill('input[aria-label="Buscar produto"]', "E");
+    await page.waitForTimeout(800);
+    check(
+      "K2 uma letra so nao busca",
+      (await page.locator('button[aria-label^="Adicionar "]').count()) === 0
+    );
+
+    check(
+      "K3 sem cliente: faixa consumidor final + boleto e fiado travados",
+      (await page.locator('[aria-label="Sem cliente - consumidor final"]').count()) === 1 &&
+        (await page.locator('button[aria-label="Pagamento Boleto"]').isDisabled()) &&
+        (await page.locator('button[aria-label="Pagamento Fiado (a prazo)"]').isDisabled()) &&
+        !(await page.locator('button[aria-label="Pagamento PIX"]').isDisabled())
+    );
+
+    await page.fill('input[aria-label="Buscar produto"]', SKU);
+    await page.press('input[aria-label="Buscar produto"]', "Enter");
+    const qtdK = page.locator(`[aria-label="Quantidade ${NOME_ITEM}"]`);
+    await qtdK.waitFor({ timeout: 15000 }).catch(() => {});
+    check(
+      "K4 Enter com SKU exato adiciona direto e limpa o campo",
+      (await qtdK.innerText().catch(() => "")) === "1" &&
+        (await page.inputValue('input[aria-label="Buscar produto"]')) === ""
+    );
+
+    await page.click('button[aria-label="CPF ou CNPJ no cupom: Sim"]');
+    await page.fill('input[aria-label="CPF ou CNPJ do comprovante"]', "52998224724"); // DV errado
+    const btnReg = page.locator('button[aria-label="Registrar venda"]');
+    check("K5 CPF com DV invalido trava o Registrar venda", await btnReg.isDisabled());
+
+    await page.fill('input[aria-label="CPF ou CNPJ do comprovante"]', CPF_PF);
+    check(
+      "K6 CPF valido libera e aparece com mascara",
+      !(await btnReg.isDisabled()) &&
+        (await page.inputValue('input[aria-label="CPF ou CNPJ do comprovante"]')) === "529.982.247-25"
+    );
+    // pix ja vem selecionado; retira no balcao
+    await btnReg.click();
+    const compK = await page
+      .locator('section[aria-label="Comprovante"]')
+      .innerText({ timeout: 15000 })
+      .catch(() => "");
+    check(
+      "K7 comprovante: consumidor final + CPF impresso, sem prometer NFC-e",
+      /consumidor final/i.test(compK) && compK.includes("529.982.247-25") &&
+        /não fiscal/i.test(compK) && !/nfc-e|cupom fiscal/i.test(compK),
+      compK.slice(0, 160).replace(/\s+/g, " ")
+    );
+
+    const { data: pedK } = await admin
+      .from("orders")
+      .select("id, customer_id, payment_method, status, documento_cupom, total_amount")
+      .eq("tenant_id", TENANT)
+      .eq("origem", "manual")
+      .eq("documento_cupom", CPF_PF)
+      .gte("created_at", t0)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    check(
+      "K8 pedido pix sem cliente: customer_id = balcao e documento_cupom gravado",
+      pedK?.customer_id === balcao?.id && pedK?.payment_method === "pix" &&
+        pedK?.documento_cupom === CPF_PF && Number(pedK?.total_amount) === PRECO_VAREJO,
+      JSON.stringify(pedK)
+    );
+
+    const { data: balcaoDepois } = await admin
+      .from("customers")
+      .select("documento")
+      .eq("id", balcao?.id ?? "")
+      .maybeSingle();
+    check(
+      "K9 cadastro do balcao nao recebeu o CPF",
+      (balcaoDepois?.documento ?? null) === (balcao?.documento ?? null) && balcaoDepois?.documento !== CPF_PF,
+      JSON.stringify(balcaoDepois)
+    );
+
+    const { data: audK } = await admin
+      .from("audit_log")
+      .select("after")
+      .eq("entity_id", pedK?.id ?? "")
+      .eq("action", "venda.manual")
+      .maybeSingle();
+    check(
+      "K10 audit marca consumidor_final e documento_cupom",
+      audK?.after?.consumidor_final === true && audK?.after?.documento_cupom === CPF_PF,
+      JSON.stringify(audK?.after)
+    );
+
+    await page.click('button[aria-label="Nova venda"]');
+    check(
+      "K11 Nova venda limpa a tela (carrinho vazio, sem comprovante)",
+      (await page.locator('section[aria-label="Comprovante"]').count()) === 0 &&
+        (await page.locator(`[aria-label="Quantidade ${NOME_ITEM}"]`).count()) === 0
+    );
+
+    const rDocRuim = await admin.rpc("manual_register_sale", {
+      p_items: [{ item_id: item.id, quantity: 1 }],
+      p_payment_method: "pix",
+      p_idempotency_key: `e2e-vman-${Date.now().toString(36)}-doc`,
+      p_documento_cupom: "123",
+    });
+    check(
+      "K12 RPC recusa documento do cupom malformado",
+      !!rDocRuim.error && /DOCUMENTO_CUPOM_INVALIDO/.test(rDocRuim.error.message),
+      rDocRuim.error?.message ?? "sem erro"
+    );
+    const rPrazo = await admin.rpc("manual_register_sale", {
+      p_items: [{ item_id: item.id, quantity: 1 }],
+      p_payment_method: "boleto",
+      p_idempotency_key: `e2e-vman-${Date.now().toString(36)}-prazo`,
+    });
+    check(
+      "K13 RPC recusa boleto sem cliente",
+      !!rPrazo.error && /CLIENTE_OBRIGATORIO_PRAZO/.test(rPrazo.error.message),
+      rPrazo.error?.message ?? "sem erro"
     );
   } finally {
     await browser.close();

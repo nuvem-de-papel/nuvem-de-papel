@@ -7,8 +7,8 @@ Governança: toda migration `NNNN_nome.sql` tem irmãs em `preflight/NNNN_prefli
 
 Não existe `0030_*.sql`. Confirmado em 08/11/2026: nunca existiu (não foi
 deletada nem é uma migration perdida) — o número foi pulado na sequência.
-Histórico de migrations nos dois projetos (staging `urlfwxeflxpdmmxkuuur` e
-produção `cbnmnpnpioukbzircmzn`) reconciliado em 08/11/2026 sem o `0030`,
+Histórico de migrations nos dois projetos (staging `cwfvxthfwbvpfjhsxpmc` e
+produção `urlfwxeflxpdmmxkuuur`) reconciliado em 08/11/2026 sem o `0030`,
 indo direto de `0029` pra `0031`. Não precisa de ação — só documentar pra
 ninguém achar que é um erro.
 
@@ -36,6 +36,6 @@ supabase db dump --data-only -f data.sql               # backup de dados
 ```
 
 Sempre `supabase link --project-ref <ref>` antes — staging primeiro
-(`urlfwxeflxpdmmxkuuur`), produção só depois de validar
-(`cbnmnpnpioukbzircmzn`). Relinkar de volta pra staging depois de mexer em
+(`cwfvxthfwbvpfjhsxpmc`), produção só depois de validar
+(`urlfwxeflxpdmmxkuuur`). Relinkar de volta pra staging depois de mexer em
 produção.

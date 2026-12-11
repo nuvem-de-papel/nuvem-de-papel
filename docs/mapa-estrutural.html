@@ -223,7 +223,7 @@
             <li><span class="folha-nome">Homologação (staging)</span>
               <span class="desc">deploy da branch <code>staging</code>; banco Supabase de homologação (ref <code>urlfwxeflxpdmmxkuuur</code>).</span></li>
             <li><span class="folha-nome">Produção</span>
-              <span class="desc"><b>nuvemdepapel.com.br</b> (alias <code>*.vercel.app</code> protegido por login Vercel); banco Supabase (ref <code>cbnmnpnpioukbzircmzn</code>).</span></li>
+              <span class="desc"><b>nuvemdepapel.com.br</b> (alias <code>*.vercel.app</code> protegido por login Vercel); banco Supabase de produção (ref <code>urlfwxeflxpdmmxkuuur</code>).</span></li>
           </ul>
         </div>
       </details>
@@ -391,7 +391,7 @@
           <ul class="folhas">
             <li><span class="rota">/pdv</span> <span class="folha-nome">PDV (v6)</span><span class="desc">console de venda com caixa, atalhos F1–F8 e comanda lateral.</span></li>
             <li><span class="rota">/vendas</span> <span class="folha-nome">Vendas Detalhada</span><span class="desc">lista de pedidos, emissão/cancelamento de NF-e, abas Vendas/Compras/Notas; <b>Cancelar venda</b> (só origem manual, motivo obrigatório) via RPC <code>sale_cancel</code> (0054).</span></li>
-            <li><span class="rota">/vendas/nova</span> <span class="folha-nome">Venda manual (telefone/balcao)</span><span class="desc">PF/PJ, entrega/retirada, todas as formas de pagamento; sem caixa aberto; ViaCEP no cadastro e na entrega.</span></li>
+            <li><span class="rota">/vendas/nova</span> <span class="folha-nome">Venda manual (telefone/balcao)</span><span class="desc">PF/PJ, entrega/retirada, todas as formas de pagamento; sem caixa aberto; ViaCEP no cadastro e na entrega. Venda sem cadastro vai para o Cliente Balcao (boleto e fiado exigem cliente); CPF/CNPJ opcional no comprovante nao fiscal (orders.documento_cupom, 0061).</span></li>
             <li><span class="rota">/vendas/recuperacao</span> <span class="folha-nome">Recuperação de carrinho</span></li>
           </ul>
         </div>
@@ -690,6 +690,7 @@
         <tr><th style="width:70px">Versão</th><th style="width:110px">Data</th><th>Mudança estrutural</th></tr>
       </thead>
       <tbody>
+        <tr><td class="v">v1.22</td><td>10/12/2026</td><td>Nova venda (0061): busca de cliente e produto sob demanda, venda sem cadastro no Cliente Balcao, orders.documento_cupom (CPF/CNPJ opcional, comprovante nao fiscal na tela). Webhook Mercado Pago: idempotencia por status (webhook_events.event_type = payment:&lt;status&gt;), rejected nao cancela pedido, cancelled so cancela aguardando_pagamento sem outro pagamento vivo, approved em pedido cancelado gera alerta (audit pagamento.aprovado_em_pedido_cancelado + e-mail EMAIL_AVISOS). E2E venda-manual.cjs 53/53, webhook-mp.cjs 21/21.</td></tr>
         <tr><td class="v">v1.21</td><td>21/11/2026</td><td>/conta/cadastro em 3 linhas com Senha + Repetir senha (action trocarSenha, audit cliente.senha_alterada sem a senha; vale para login Google). Menu do painel: depois de Publicacoes vem risco, Configuracoes, usuario logado (nome + papel) e Sair; rodape .admin-foot removido. Texto dos botoes do hero sempre preto. Sem migration.</td></tr>
         <tr><td class="v">v1.20</td><td>21/11/2026</td><td>Hero sem numeros ficticios; botoes Ver produtos / Conhecer o Clube (/clube) com borda rosa e preenchimento que troca no hover. Busca do topo (/api/produtos/busca) e busca do pedido corporativo mostram foto principal + nome + SKU + preco e casam tambem pela descricao. Sem migration.</td></tr>
         <tr><td class="v">v1.19</td><td>21/11/2026</td><td>Barra do topo: Libras + Acessibilidade colados na borda direita da tela no computador; 2a linha da barra quebra quando nao cabe (fim da rolagem lateral em 1366px). /corporativo "Ja tenho conta": caixas empilhadas com 390px. Sem migration.</td></tr>
