@@ -70,6 +70,12 @@ export async function POST(req: NextRequest) {
     secret
   );
   if (!assinaturaOk) {
+    // rastro sem segredo: só diz se os cabeçalhos vieram e qual tópico
+    console.error(
+      `[webhook-mp] 401 assinatura x-signature=${req.headers.get("x-signature") ? "sim" : "nao"} ` +
+        `x-request-id=${req.headers.get("x-request-id") ? "sim" : "nao"} ` +
+        `query=${req.nextUrl.searchParams.toString().slice(0, 120)}`
+    );
     return NextResponse.json({ erro: "assinatura invalida" }, { status: 401 });
   }
 
