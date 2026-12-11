@@ -47,7 +47,10 @@ export async function criarPreferencia(input: {
           failure: `${base}/carrinho`,
           pending: `${base}/conta/pedidos`,
         },
-        notification_url: `${base}/api/webhooks/mercadopago`,
+        // Sem notification_url (10/12/2026): com ela o MP manda o aviso para a
+        // URL da preferência e ignora a do painel (Webhooks, modo produtivo).
+        // O teste real (pedido EAE741B4) pagou e o painel mostrou 0 avisos.
+        // A URL do painel é a única fonte, com assinatura e histórico.
       }),
       cache: "no-store",
     });
