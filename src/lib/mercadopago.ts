@@ -242,33 +242,76 @@ export function impressaoDigitalSegredo(secret: string): string {
   return createHash("sha256").update(secret, "utf8").digest("hex").slice(0, 8);
 }
 
-export function validarAssinaturaWebhook(
-  rawBody: string,
-  xSignature: string | null,
-  xRequestId: string | null,
-  secret: string
-): boolean {
-  if (!xSignature) return false;
+// Validação do x-signature igual à da Loja ConnectionCyber (apps/loja), que dá
+// 200 no "Simular notificação" do MP (15/12/2026):
+// - id vem 1º da URL (?data.id=), depois do corpo (a doc do MP usa data.id_url);
+// - id alfanumérico entra em minúsculas;
+// - v1 é comparado em binário (hex), aceita maiúscula ou minúscula.
+// Manifesto: "id:<id>;request-id:<x-request-id>;ts:<ts>;", sem as partes ausentes.
+export type ConferenciaAssinatura = {
+  ok: boolean;
+  motivo: string;
+  manifesto: string;
+  recebido8: string;
+  esperado8: string;
+};
 
-  const campos: Record<string, string> = {};
+export function conferirAssinaturaWebhook(params: {
+  rawBody: string;
+  xSignature: string | null;
+  xRequestId: string | null;
+  dataIdUrl: string | null;
+  secret: string;
+}): ConferenciaAssinatura {
+  const { rawBody, xSignature, xRequestId, dataIdUrl, secret } = params;
+  const falha = (motivo: string, manifesto = "", recebido8 = ""): ConferenciaAssinatura => ({
+    ok: false,
+    motivo,
+    manifesto,
+    recebido8,
+    esperado8: "",
+  });
+  if (!xSignature) return falha("sem_x_signature");
+  if (!secret) return falha("sem_segredo");
+
+  let ts: string | undefined;
+  let v1: string | undefined;
   for (const parte of xSignature.split(",")) {
     const idx = parte.indexOf("=");
     if (idx <= 0) continue;
-    campos[parte.slice(0, idx).trim()] = parte.slice(idx + 1).trim();
+    const chave = parte.slice(0, idx).trim();
+    const valor = parte.slice(idx + 1).trim();
+    if (chave === "ts") ts = valor;
+    if (chave === "v1") v1 = valor;
   }
-  const ts = campos.ts;
-  const v1 = campos.v1;
-  if (!ts || !v1) return false;
+  if (!ts || !v1) return falha("sem_ts_ou_v1");
+  if (!/^[0-9a-f]{64}$/i.test(v1)) return falha("v1_fora_do_formato", "", v1.slice(0, 8));
 
-  // ordem fixa do manifesto; campos ausentes são omitidos (regra do MP)
+  const idBruto = dataIdUrl ?? extrairIdDoCorpo(rawBody);
+  const id = idBruto && /^[a-z0-9]+$/i.test(idBruto) ? idBruto.toLowerCase() : idBruto;
   let manifesto = "";
-  const id = extrairIdDoCorpo(rawBody);
   if (id) manifesto += `id:${id};`;
   if (xRequestId) manifesto += `request-id:${xRequestId};`;
   manifesto += `ts:${ts};`;
 
-  const esperado = createHmac("sha256", secret).update(manifesto).digest("hex");
-  const a = Buffer.from(esperado, "utf8");
-  const b = Buffer.from(v1, "utf8");
-  return a.length === b.length && timingSafeEqual(a, b);
+  const esperado = createHmac("sha256", secret).update(manifesto).digest();
+  const recebido = Buffer.from(v1, "hex");
+  const ok = recebido.length === esperado.length && timingSafeEqual(recebido, esperado);
+  return {
+    ok,
+    motivo: ok ? "ok" : "hmac_diferente",
+    manifesto,
+    recebido8: v1.slice(0, 8).toLowerCase(),
+    esperado8: esperado.toString("hex").slice(0, 8),
+  };
+}
+
+export function validarAssinaturaWebhook(
+  rawBody: string,
+  xSignature: string | null,
+  xRequestId: string | null,
+  secret: string,
+  dataIdUrl: string | null = null
+): boolean {
+  return conferirAssinaturaWebhook({ rawBody, xSignature, xRequestId, dataIdUrl, secret }).ok;
 }
