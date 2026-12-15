@@ -131,11 +131,36 @@ a {
    2026-11-10: trocado de grid fixo de 6 colunas (sobrava o 7o setor sozinho
    numa linha nova, grudado na esquerda) pra flex com wrap + centralizado -
    ocupa a secao inteira dos dois lados em qualquer quantidade de setores. */
+/* 11/12/2026 (pedido do Joaquim): uma linha só dentro das margens da secao.
+   Coube: centraliza (margin auto no 1o e no ultimo item, que nao corta o
+   comeco quando rola). Nao coube: rola na mesma linha, com setas. */
+.category-showcase-carrossel {
+  position: relative;
+}
+
 .category-showcase-grid {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-wrap: nowrap;
   gap: 20px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  /* folga para o brilho e o "pulo" do hover nao serem cortados */
+  padding: 8px 4px 12px;
+  /* o encaixe respeita a folga lateral: o 1o item para em scrollLeft 0 */
+  scroll-padding-inline: 4px;
+}
+
+.category-showcase-grid::-webkit-scrollbar {
+  display: none;
+}
+
+.category-showcase-grid > .category-showcase-item:first-child {
+  margin-left: auto;
+}
+
+.category-showcase-grid > .category-showcase-item:last-child {
+  margin-right: auto;
 }
 
 .category-showcase-item {
@@ -145,6 +170,8 @@ a {
   text-align: center;
   text-decoration: none;
   width: 170px;
+  flex: 0 0 auto;
+  scroll-snap-align: start;
   color: inherit;
 }
 
@@ -1653,10 +1680,10 @@ body:has(.admin-shell) .site-header {
 
 /* Mobile (<= 768px): categorias, carrosseis e banners sem estourar */
 @media (max-width: 768px) {
-  .category-showcase-grid { gap: 14px 8px; }
-  .category-showcase-item { width: calc((100% - 16px) / 3); }
+  .category-showcase-grid { gap: 10px; }
+  .category-showcase-item { width: 120px; }
   .category-showcase-photo { width: 84px; height: 84px; margin-bottom: 6px; }
-  .category-showcase-item h3 { width: 120px; font-size: 14px; overflow-wrap: normal; word-break: normal; hyphens: auto; }
+  .category-showcase-item h3 { width: 116px; font-size: 13px; overflow-wrap: normal; word-break: normal; hyphens: auto; }
   .carrossel-caixa { padding: 16px 12px 10px !important; }
   .carrossel-topo { flex-wrap: wrap; gap: 8px !important; }
   .carrossel-topo > span:nth-of-type(2) { display: none; }

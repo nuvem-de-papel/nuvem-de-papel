@@ -39,7 +39,7 @@ export default async function HomePage() {
           <CategoryCarousel title="Lançamentos" icone="estrela" products={lancamentos} intensidadeCor={10} encaixar />
         </section>
       )}
-      <CategoryShowcase grupos={gruposDoMenu(setores)} />
+      <CategoryShowcase grupos={gruposDoMenu(setores).map(({ slug, title, icone, cor }) => ({ slug, title, icone, cor }))} />
 
       <section>
         <div className="faixa-carrossel" style={{ width: "100vw", marginLeft: "calc(50% - 50vw)", padding: "34px 56px 0", boxSizing: "border-box" }}>

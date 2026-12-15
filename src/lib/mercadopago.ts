@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 // Camada Mercado Pago (F3) — REST direto (sem SDK), server-side apenas.
 // Token nunca sai do servidor. Assinatura de webhook valida HMAC-SHA256 do
@@ -233,6 +233,13 @@ function extrairIdDoCorpo(raw: string): string | null {
   } catch {
     return null;
   }
+}
+
+// Impressão digital do segredo para diagnóstico: 8 primeiros hex do SHA-256.
+// Não permite recuperar o segredo; serve só para comparar o valor da Vercel
+// com o do painel do MP (o mesmo cálculo roda no PowerShell do Joaquim).
+export function impressaoDigitalSegredo(secret: string): string {
+  return createHash("sha256").update(secret, "utf8").digest("hex").slice(0, 8);
 }
 
 export function validarAssinaturaWebhook(
