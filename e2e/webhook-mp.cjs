@@ -168,6 +168,18 @@ async function limpar() {
   const d1 = await enviarWebhook(PAG.D1, "nao-e-uuid", "approved");
   check("D1 referencia invalida -> 200 ignorado", d1.status === 200 && d1.json.status === "ignorado", JSON.stringify(d1.json));
 
+  // F) assinatura errada continua recusada (o trim do segredo não afrouxa nada)
+  const f1 = await fetch(BASE + "/api/webhooks/mercadopago", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-signature": `ts=${Math.floor(Date.now() / 1000)},v1=${"0".repeat(64)}`,
+      "x-request-id": "e2e-wmp-req-assinatura-errada",
+    },
+    body: JSON.stringify({ type: "payment", data: { id: PAG.D1 } }),
+  });
+  check("F1 assinatura errada -> 401", f1.status === 401, `status=${f1.status}`);
+
   // E) limpeza
   await limpar();
   const { data: sobra } = await admin.from("customers").select("id").eq("email", EMAIL_CLI);

@@ -5,6 +5,7 @@ import {
   buscarPagamento,
   buscarPagamentosDoPedido,
   buscarPreapproval,
+  impressaoDigitalSegredo,
   validarAssinaturaWebhook,
 } from "@/lib/mercadopago";
 import { notificarStatusPedido } from "@/lib/pedido-notificar";
@@ -57,7 +58,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const STATUS_PAGAMENTO_VIVO = ["approved", "authorized", "pending", "in_process", "in_mediation"];
 
 export async function POST(req: NextRequest) {
-  const secret = process.env.MP_WEBHOOK_SECRET;
+  // trim: espaço ou quebra de linha colados junto no painel da Vercel mudam o HMAC
+  const secretBruto = process.env.MP_WEBHOOK_SECRET ?? "";
+  const secret = secretBruto.trim();
   if (!secret) {
     return NextResponse.json({ erro: "webhook nao configurado" }, { status: 503 });
   }
@@ -70,11 +73,14 @@ export async function POST(req: NextRequest) {
     secret
   );
   if (!assinaturaOk) {
-    // rastro sem segredo: só diz se os cabeçalhos vieram e qual tópico
+    // rastro sem segredo: cabeçalhos, tópico e a impressão digital do segredo
+    // (8 hex do SHA-256 + tamanho) para comparar com o valor do painel do MP
     console.error(
       `[webhook-mp] 401 assinatura x-signature=${req.headers.get("x-signature") ? "sim" : "nao"} ` +
         `x-request-id=${req.headers.get("x-request-id") ? "sim" : "nao"} ` +
-        `query=${req.nextUrl.searchParams.toString().slice(0, 120)}`
+        `query=${req.nextUrl.searchParams.toString().slice(0, 120)} ` +
+        `segredo=fp:${impressaoDigitalSegredo(secret)} tam:${secret.length} ` +
+        `espacos_removidos=${secretBruto.length - secret.length}`
     );
     return NextResponse.json({ erro: "assinatura invalida" }, { status: 401 });
   }
