@@ -6,7 +6,7 @@ import {
   buscarPagamentosDoPedido,
   buscarPreapproval,
   impressaoDigitalSegredo,
-  validarAssinaturaWebhook,
+  conferirAssinaturaWebhook,
 } from "@/lib/mercadopago";
 import { notificarStatusPedido } from "@/lib/pedido-notificar";
 import { confirmarPagamentoAprovado } from "@/lib/pagamento-confirmar";
@@ -66,18 +66,21 @@ export async function POST(req: NextRequest) {
   }
 
   const raw = await req.text();
-  const assinaturaOk = validarAssinaturaWebhook(
-    raw,
-    req.headers.get("x-signature"),
-    req.headers.get("x-request-id"),
-    secret
-  );
-  if (!assinaturaOk) {
-    // rastro sem segredo: cabeçalhos, tópico e a impressão digital do segredo
-    // (8 hex do SHA-256 + tamanho) para comparar com o valor do painel do MP
+  const conferencia = conferirAssinaturaWebhook({
+    rawBody: raw,
+    xSignature: req.headers.get("x-signature"),
+    xRequestId: req.headers.get("x-request-id"),
+    dataIdUrl: req.nextUrl.searchParams.get("data.id"),
+    secret,
+  });
+  if (!conferencia.ok) {
+    // rastro sem segredo: o manifesto (id, request-id e ts não são segredo),
+    // 8 hex da assinatura recebida e da calculada, e a impressão digital do
+    // segredo (8 hex do SHA-256 + tamanho) para comparar com o painel do MP
     console.error(
-      `[webhook-mp] 401 assinatura x-signature=${req.headers.get("x-signature") ? "sim" : "nao"} ` +
-        `x-request-id=${req.headers.get("x-request-id") ? "sim" : "nao"} ` +
+      `[webhook-mp] 401 assinatura motivo=${conferencia.motivo} ` +
+        `manifesto=${conferencia.manifesto.slice(0, 200)} ` +
+        `v1_recebido=${conferencia.recebido8} v1_calculado=${conferencia.esperado8} ` +
         `query=${req.nextUrl.searchParams.toString().slice(0, 120)} ` +
         `segredo=fp:${impressaoDigitalSegredo(secret)} tam:${secret.length} ` +
         `espacos_removidos=${secretBruto.length - secret.length}`
