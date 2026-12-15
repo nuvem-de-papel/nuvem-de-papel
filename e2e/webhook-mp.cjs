@@ -26,6 +26,7 @@ const PAG = {
   C1: "e2e-wmp-c1",
   C2: "e2e-wmp-c2",
   D1: "e2e-wmp-d1",
+  F2: "e2e-wmp-f2",
 };
 
 function lerEnv() {
@@ -179,6 +180,25 @@ async function limpar() {
     body: JSON.stringify({ type: "payment", data: { id: PAG.D1 } }),
   });
   check("F1 assinatura errada -> 401", f1.status === 401, `status=${f1.status}`);
+
+  // F2) igual ao "Simular notificação" do MP: data.id na URL e v1 em maiúsculas
+  // (validação copiada da Loja ConnectionCyber, que dá 200 no simulador)
+  const tsF2 = String(Math.floor(Date.now() / 1000));
+  const reqF2 = "e2e-wmp-req-f2";
+  const v1F2 = createHmac("sha256", env.MP_WEBHOOK_SECRET)
+    .update(`id:${PAG.F2};request-id:${reqF2};ts:${tsF2};`)
+    .digest("hex")
+    .toUpperCase();
+  const f2 = await fetch(BASE + "/api/webhooks/mercadopago?data.id=" + PAG.F2 + "&type=payment", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-signature": `ts=${tsF2},v1=${v1F2}`,
+      "x-request-id": reqF2,
+    },
+    body: JSON.stringify({ type: "payment", data: { id: PAG.F2 }, status: "approved", external_reference: "nao-e-uuid" }),
+  });
+  check("F2 id da URL + v1 maiusculo -> aceito (nao 401)", f2.status === 200, `status=${f2.status}`);
 
   // E) limpeza
   await limpar();
