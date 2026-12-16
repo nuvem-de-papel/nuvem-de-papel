@@ -27,6 +27,7 @@ const PAG = {
   C2: "e2e-wmp-c2",
   D1: "e2e-wmp-d1",
   F2: "e2e-wmp-f2",
+  F3: "e2e-wmp-f3",
 };
 
 function lerEnv() {
@@ -199,6 +200,29 @@ async function limpar() {
     body: JSON.stringify({ type: "payment", data: { id: PAG.F2 }, status: "approved", external_reference: "nao-e-uuid" }),
   });
   check("F2 id da URL + v1 maiusculo -> aceito (nao 401)", f2.status === 200, `status=${f2.status}`);
+
+  // F3) chave do "Modo de teste" (MP_WEBHOOK_SECRET_TESTE), que o simulador
+  // do MP usa. Só roda se o servidor e este script tiverem a variável.
+  const chaveTeste = (process.env.MP_WEBHOOK_SECRET_TESTE ?? "").trim();
+  if (chaveTeste) {
+    const tsF3 = String(Math.floor(Date.now() / 1000));
+    const reqF3 = "e2e-wmp-req-f3";
+    const v1F3 = createHmac("sha256", chaveTeste)
+      .update(`id:${PAG.F3};request-id:${reqF3};ts:${tsF3};`)
+      .digest("hex");
+    const f3 = await fetch(BASE + "/api/webhooks/mercadopago?data.id=" + PAG.F3 + "&type=payment", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-signature": `ts=${tsF3},v1=${v1F3}`,
+        "x-request-id": reqF3,
+      },
+      body: JSON.stringify({ type: "payment", data: { id: PAG.F3 }, status: "approved", external_reference: "nao-e-uuid" }),
+    });
+    check("F3 assinada com a chave de teste -> aceito (nao 401)", f3.status === 200, `status=${f3.status}`);
+  } else {
+    console.log("SKIP - F3 chave de teste (MP_WEBHOOK_SECRET_TESTE nao definida)");
+  }
 
   // E) limpeza
   await limpar();

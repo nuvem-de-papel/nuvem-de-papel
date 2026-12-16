@@ -64,16 +64,25 @@ export async function POST(req: NextRequest) {
   if (!secret) {
     return NextResponse.json({ erro: "webhook nao configurado" }, { status: 503 });
   }
+  // Opcional: chave da aba "Modo de teste" do painel do MP. O "Simular
+  // notificação" assina com ela mesmo na aba "Modo de produção" (conferido em
+  // 15/12/2026: v1 do simulador = HMAC com a chave de teste). Sem a variável,
+  // só a chave de produção vale. Para voltar: apagar a variável e redeploy.
+  const secretTeste = (process.env.MP_WEBHOOK_SECRET_TESTE ?? "").trim();
 
   const raw = await req.text();
-  const conferencia = conferirAssinaturaWebhook({
+  const dadosAssinatura = {
     rawBody: raw,
     xSignature: req.headers.get("x-signature"),
     xRequestId: req.headers.get("x-request-id"),
     dataIdUrl: req.nextUrl.searchParams.get("data.id"),
-    secret,
-  });
-  if (!conferencia.ok) {
+  };
+  const conferencia = conferirAssinaturaWebhook({ ...dadosAssinatura, secret });
+  const conferenciaTeste =
+    !conferencia.ok && secretTeste && secretTeste !== secret
+      ? conferirAssinaturaWebhook({ ...dadosAssinatura, secret: secretTeste })
+      : null;
+  if (!conferencia.ok && !conferenciaTeste?.ok) {
     // rastro sem segredo: o manifesto (id, request-id e ts não são segredo),
     // 8 hex da assinatura recebida e da calculada, e a impressão digital do
     // segredo (8 hex do SHA-256 + tamanho) para comparar com o painel do MP
@@ -83,10 +92,16 @@ export async function POST(req: NextRequest) {
         `v1_recebido=${conferencia.recebido8} v1_calculado=${conferencia.esperado8} ` +
         `query=${req.nextUrl.searchParams.toString().slice(0, 120)} ` +
         `segredo=fp:${impressaoDigitalSegredo(secret)} tam:${secret.length} ` +
-        `espacos_removidos=${secretBruto.length - secret.length}`
+        `espacos_removidos=${secretBruto.length - secret.length} ` +
+        `chave_teste=${secretTeste ? `fp:${impressaoDigitalSegredo(secretTeste)} v1_calculado=${conferenciaTeste?.esperado8 ?? "-"}` : "nao_configurada"}`
     );
     return NextResponse.json({ erro: "assinatura invalida" }, { status: 401 });
   }
+  // qual chave assinou: o 1º pagamento real deve mostrar chave=producao
+  console.log(
+    `[webhook-mp] assinatura ok chave=${conferencia.ok ? "producao" : "teste"} ` +
+      `manifesto=${conferencia.manifesto.slice(0, 200)}`
+  );
 
   let body: CorpoWebhook;
   try {
