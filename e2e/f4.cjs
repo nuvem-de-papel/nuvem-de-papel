@@ -25,7 +25,7 @@ const SKU_F4 = "SKU-E2E-F4";
 const NOME_F4 = "Caderno E2E F4";
 const WEBHOOK_IDS = ["f4-pag-1", "f4-pag-2"];
 // vitrine nova (17/11/2026): carrinho pela pagina do produto e saldo exibido =
-// saldo do CD (item_stock_by_location), separado do ledger que a reserva usa
+// saldo livre do produto (0062: CD+DP+LJ menos o reservado, o mesmo ledger da reserva)
 const { definirSaldoCd, restaurarSaldoCd, adicionarPelaPagina, aguardarPedido } = require("./_vitrine.cjs");
 
 function lerEnv() {
@@ -258,8 +258,8 @@ async function enviarWebhook(pagId, pedidoId, status) {
   const estoqueAposCorrida = await lerEstoque(itemId);
   check("C2 saldo esgotado apos corrida", Number(estoqueAposCorrida?.stock_available) === 0, JSON.stringify(estoqueAposCorrida));
 
-  // D) vitrine com saldo do CD zerado: "sob consulta", sem carrinho. A vitrine
-  // le o CD (cadastro manual), nao o ledger - o checkout (E) e quem barra
+  // D) vitrine com saldo livre zerado: "sob consulta", sem carrinho. Desde a 0062
+  // a vitrine le o ledger (a reserva ja zerou); o checkout (E) e quem barra
   await definirSaldoCd(admin, itemId, 0);
   await page.goto(`${BASE}/produtos/${SKU_F4}`, { waitUntil: "domcontentloaded" });
   const btnOrcamento = page.getByRole("button", { name: "Fazer orçamento", exact: true });

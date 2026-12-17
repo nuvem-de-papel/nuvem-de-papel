@@ -974,8 +974,18 @@ export function CadastrosTelaUnica({
       precoCusto: val("ct-prod-custo"),
       precoVenda: val("ct-prod-venda"),
       minStock: val("ct-prod-min"),
+      // 0062: so envia o local que o usuario MUDOU. Com a baixa automatica,
+      // uma venda pode ter mexido no saldo depois que a tela abriu; reenviar
+      // o numero antigo "devolveria" a unidade vendida.
       estoquePorLocal: Object.fromEntries(
-        locaisEstoque.map((loc) => [loc.id, val(`ct-prod-estoque-${loc.id}`)])
+        locaisEstoque
+          .map((loc) => [loc.id, val(`ct-prod-estoque-${loc.id}`)] as const)
+          .filter(([locId, v]) => {
+            const orig = prodId
+              ? produtos.find((x) => x.id === prodId)?.estoquePorLocal?.[locId]
+              : undefined;
+            return orig === undefined || lerNum(v) !== orig;
+          })
       ),
       margemPct: val("ct-prod-margem"),
       // Bloco 2 (0031)

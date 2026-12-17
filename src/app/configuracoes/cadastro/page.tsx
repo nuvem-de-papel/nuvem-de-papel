@@ -88,9 +88,8 @@ export default async function CadastroPage() {
       .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
       .order("name", { ascending: true })
       .limit(500),
-    // 0044: locais de estoque (loja/deposito/cd) — ordenados pela prioridade
-    // de consumo (menor primeiro). Cadastro de Produto so EXIBE/EDITA o saldo
-    // por local; a baixa automatica na venda fica pra uma proxima entrega.
+    // 0044: locais de estoque (loja/deposito/cd). 0062: a venda baixa sozinha
+    // (Loja, depois Deposito, depois CD) e editar aqui gera 'ajuste' no ledger.
     admin
       .from("stock_locations")
       .select("id, code, name, tipo, priority")
@@ -99,7 +98,12 @@ export default async function CadastroPage() {
       .order("priority", { ascending: true }),
   ]);
 
-  const locaisEstoque: LocalEstoqueCad[] = (locaisRes.data ?? []).map((l) => ({
+  // 0062: a prioridade virou Loja=1, Deposito=2, CD=3 (ordem da baixa), mas a
+  // tela mantem os campos na ordem CD, DP, LJ (pedido do Joaquim, 17/12/2026).
+  const ordemTela: Record<string, number> = { cd: 1, deposito: 2, loja: 3 };
+  const locaisEstoque: LocalEstoqueCad[] = [...(locaisRes.data ?? [])]
+    .sort((a, b) => (ordemTela[a.code] ?? 99) - (ordemTela[b.code] ?? 99))
+    .map((l) => ({
     id: l.id,
     code: l.code,
     nome: l.name,

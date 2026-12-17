@@ -210,7 +210,7 @@ export type ProdutoInput = {
   subgrupo: string;
   // 0044: saldo por local de estoque (loja/deposito/cd) — chave = stock_locations.id,
   // valor = quantidade digitada (string, igual aos outros campos numericos do form).
-  // Cadastro manual; NAO mexe no ledger item_stock/stock_movements (0007).
+  // 0062: mudar o saldo de um local gera um 'ajuste' no ledger (gatilho no banco).
   estoquePorLocal: Record<string, string>;
   ativo: boolean;
   gtin: string;
@@ -547,6 +547,15 @@ export async function salvarProduto(input: ProdutoInput): Promise<ResultadoAcao 
         .from("item_stock_by_location")
         .upsert(linhasEstoque, { onConflict: "item_id,location_id" });
       if (errEstoqueLocal) {
+        // 0062: o saldo por local vira 'ajuste' no estoque geral; o banco recusa
+        // baixar abaixo do que esta reservado em pedido do site ainda nao pago.
+        if (errEstoqueLocal.message.includes("ESTOQUE_INSUFICIENTE")) {
+          return {
+            ok: false,
+            erro:
+              "Nao da para baixar tanto o estoque: ha unidades reservadas em pedido do site ainda nao pago. Espere o pagamento ou cancele o pedido.",
+          };
+        }
         return { ok: false, erro: `Falha no estoque por local: ${errEstoqueLocal.message}` };
       }
     }
