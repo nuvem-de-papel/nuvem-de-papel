@@ -1,0 +1,67 @@
+"use server";
+
+import { headers } from "next/headers";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { enviarEmail, templateRedefinirSenha, ASSUNTO_REDEFINIR_SENHA } from "@/lib/email";
+
+// Esqueci minha senha (17/12/2026). O link e gerado aqui (admin.generateLink,
+// tipo recovery) e enviado pela Resend, como os outros e-mails da loja: nao
+// depende do SMTP do Supabase nem da lista de "Redirect URLs" do painel.
+// O link aponta para /auth/confirmar?token_hash=..., que abre a sessao e
+// leva para /login/nova-senha.
+// Resposta sempre igual (exista a conta ou nao): ninguem descobre e-mails.
+// Limite: 1 pedido a cada 2 minutos por e-mail (pela trilha email_messages).
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const INTERVALO_MS = 2 * 60 * 1000;
+
+export type RespostaEsqueci = { ok: boolean; mensagem: string };
+
+const MENSAGEM_PADRAO =
+  "Se este e-mail tiver conta na Nuvem de Papel, enviamos um link para criar uma nova senha. " +
+  "Confira a caixa de entrada e o spam. O link vale por 1 hora.";
+
+function baseDoSite(): string {
+  const fixa = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim().replace(/\/$/, "");
+  if (fixa) return fixa;
+  const h = headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
+export async function pedirLinkRedefinicao(emailBruto: string): Promise<RespostaEsqueci> {
+  const email = String(emailBruto ?? "").trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || email.length > 254) {
+    return { ok: false, mensagem: "Digite um e-mail válido." };
+  }
+
+  try {
+    const admin = createAdminClient();
+
+    const desde = new Date(Date.now() - INTERVALO_MS).toISOString();
+    const { data: recente } = await admin
+      .from("email_messages")
+      .select("id")
+      .eq("subject", ASSUNTO_REDEFINIR_SENHA)
+      .contains("to_emails", [email])
+      .gte("created_at", desde)
+      .limit(1);
+    if (recente && recente.length > 0) return { ok: true, mensagem: MENSAGEM_PADRAO };
+
+    const { data, error } = await admin.auth.admin.generateLink({ type: "recovery", email });
+    const token = data?.properties?.hashed_token;
+    if (error || !token) return { ok: true, mensagem: MENSAGEM_PADRAO };
+
+    const link = `${baseDoSite()}/auth/confirmar?token_hash=${encodeURIComponent(token)}&type=recovery`;
+    const t = templateRedefinirSenha(link);
+    const r = await enviarEmail(email, t.assunto, t.html, {
+      htmlTrilha: t.htmlTrilha,
+      relatedEntity: "auth_recovery",
+    });
+    if (!r.ok) console.error(`[esqueci-senha] envio falhou: ${r.motivo ?? "?"}`);
+  } catch (e) {
+    console.error("[esqueci-senha] erro:", e instanceof Error ? e.message.slice(0, 200) : "?");
+  }
+  return { ok: true, mensagem: MENSAGEM_PADRAO };
+}

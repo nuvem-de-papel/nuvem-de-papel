@@ -201,6 +201,13 @@ export function LoginForm() {
             </button>
           </div>
 
+          {/* 17/12/2026: recuperar a senha pelo e-mail (/login/esqueci) */}
+          <p style={{ textAlign: "right", margin: "-8px 0 16px", fontSize: 13 }}>
+            <a href="/login/esqueci" style={{ color: "#000", fontWeight: 700, textDecoration: "underline" }}>
+              Esqueci minha senha
+            </a>
+          </p>
+
           {erro && (
             <p
               style={{
