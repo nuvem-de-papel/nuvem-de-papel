@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
 import { SolicitarCorporativoForm } from "@/components/corporativo/SolicitarCorporativoForm";
+import { CamadasFundo } from "@/components/FundoRotativo";
 import {
   PedidoCorporativoForm,
   type EnderecoPadrao,
@@ -212,7 +213,7 @@ export default async function CorporativoPage() {
           ? `A empresa tem ${brl(dados.credito.vencido)} em parcelas vencidas. Regularize para fazer pedidos novos.`
           : null;
 
-  return (
+  const pagina = (
     <main className="conta-shell">
       {empresa ? (
         <>
@@ -312,5 +313,15 @@ export default async function CorporativoPage() {
         <SolicitarCorporativoForm logadoComo={user ? { nome: nomeCliente, email: user.email ?? "" } : null} />
       )}
     </main>
+  );
+
+  // 17/12/2026 (pedido do Joaquim): no acesso (entrar/cadastrar) o mesmo fundo
+  // de fotos do /login, com as caixas em vidro. O painel da empresa fica como era.
+  if (empresa || equipe) return pagina;
+  return (
+    <div className="fundo-rotativo corp-fundo">
+      <CamadasFundo />
+      {pagina}
+    </div>
   );
 }
