@@ -47,7 +47,8 @@ Atualizada em 2026-12-16. Fonte: AGENTS.md (seção 1), REGISTRO-AMBIENTES do hu
 **Contato do produto**
 
 - Padrão: dados da empresa (`F:\connectioncyber-technology-hub\00 Central de Controle e Governança\00.05 Inventário de Projetos\DADOS-EMPRESA.md`).
-- Contato próprio do produto (vale mais): contatos@nuvemdepapel.com.br | WhatsApp https://wa.me/5519993631145 (confirmado pelo Joaquim em 13/12/2026).
+- Contato próprio do produto (vale mais): contato@nuvemdepapel.com.br (sem "s"; corrigido pelo Joaquim em 17/12/2026, antes estava registrado como contatos@, errado) | WhatsApp https://wa.me/5519993631145 (confirmado pelo Joaquim em 13/12/2026).
+- E-mail recebido no portal (/email): a Hostinger encaminha contato@ para um endereço @erkiiseb.resend.app (Resend Receiving), com cópia na caixa da Hostinger. MX do domínio continua na Hostinger. Situação: EM CONFIGURAÇÃO desde 17/12/2026 (falta webhook, RESEND_WEBHOOK_SECRET e o encaminhamento).
 
 **Temporário**
 

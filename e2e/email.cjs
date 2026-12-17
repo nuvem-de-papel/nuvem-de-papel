@@ -163,7 +163,7 @@ let vendedorId = null;
         source: "system",
         from_email: "delivered@resend.dev",
         from_name: "Remetente E2E",
-        to_emails: ["contatos@nuvemdepapel.com.br"],
+        to_emails: ["contato@nuvemdepapel.com.br"],
         subject: `${marcador} inbound`,
         html: "<p>Corpo inbound E2E</p>",
         external_message_id: `e2e-${EPOCH}`,

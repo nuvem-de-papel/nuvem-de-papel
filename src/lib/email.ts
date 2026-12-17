@@ -25,7 +25,7 @@ export type OpcoesEnvio = {
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const REMETENTE_PADRAO = "Nuvem de Papel <contatos@nuvemdepapel.com.br>";
+const REMETENTE_PADRAO = "Nuvem de Papel <contato@nuvemdepapel.com.br>";
 
 export function resendConfigurado(): boolean {
   return Boolean(process.env.RESEND_API_KEY);
