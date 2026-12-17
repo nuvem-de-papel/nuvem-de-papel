@@ -149,6 +149,15 @@ async function main() {
     await page.waitForTimeout(300);
     const achados = await page.locator(".ct-drop button").count();
     check("P2g busca por nome (qualquer parte) acha produto", achados > 0, `${achados} achados`);
+    // 17/12/2026: cada resultado mostra a foto (96px), o SKU e a linha igual a busca da home
+    const primeiro = page.locator(".ct-drop-prod button.ct-drop-item").first();
+    const fotoBox = await primeiro.locator("> :first-child").boundingBox().catch(() => null);
+    check("P2g2 resultado da busca tem foto de 96px", !!fotoBox && Math.round(fotoBox.width) === 96 && Math.round(fotoBox.height) === 96, fotoBox ? `${Math.round(fotoBox.width)}x${Math.round(fotoBox.height)}` : "sem foto");
+    check("P2g3 resultado mostra nome e SKU", (await primeiro.locator(".ct-drop-item-nome").count()) === 1 && (await primeiro.locator(".ct-drop-sub").innerText()).startsWith("SKU "));
+    if (process.env.E2E_PRINT) {
+      await page.waitForTimeout(2500);
+      await page.screenshot({ path: process.env.E2E_PRINT });
+    }
     await page.fill("#ct-prod-busca", "");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
