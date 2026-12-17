@@ -18,6 +18,10 @@ export type OpcoesEnvio = {
   relatedId?: string | null;
   inReplyTo?: string | null;
   threadId?: string | null;
+  // Copia gravada na trilha (email_messages) no lugar do html enviado.
+  // Usada quando o e-mail leva um link secreto (redefinir senha, 17/12/2026):
+  // a equipe le a Caixa de e-mails e nao pode ver o link de outra pessoa.
+  htmlTrilha?: string;
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -101,7 +105,7 @@ export async function enviarEmail(
       to_emails: [para],
       reply_to: opcoes.replyTo ? [opcoes.replyTo] : [],
       subject: assunto,
-      html,
+      html: opcoes.htmlTrilha ?? html,
       actor_user_id: opcoes.actorUserId ?? null,
       related_entity: opcoes.relatedEntity ?? null,
       related_id: opcoes.relatedId ?? null,
@@ -179,9 +183,35 @@ export function templateConvite(
     html: [
       `<p>Olá ${nomeSeguro},</p>`,
       `<p>Seu acesso à área da equipe Nuvem de Papel foi criado com o e-mail <strong>${emailSeguro}</strong>.</p>`,
-      `<p>Use a senha que foi informada fora deste e-mail. Se precisar redefini-la, use “Esqueci a senha” na tela de login.</p>`,
+      `<p>Use a senha que foi informada fora deste e-mail. Se precisar redefini-la, use “Esqueci minha senha” na tela de login.</p>`,
       rodape(),
     ].join(""),
+  };
+}
+
+// Redefinir senha (17/12/2026). O link leva o token: vai so no e-mail
+// enviado; a trilha guarda `htmlTrilha`, sem o link.
+export const ASSUNTO_REDEFINIR_SENHA = "Redefinir sua senha da Nuvem de Papel";
+
+export function templateRedefinirSenha(link: string): { assunto: string; html: string; htmlTrilha: string } {
+  const corpo = (alvo: string) =>
+    [
+      "<p>Olá,</p>",
+      "<p>Recebemos um pedido para redefinir a senha da sua conta na Nuvem de Papel.</p>",
+      alvo,
+      "<p>O link vale por 1 hora e só pode ser usado uma vez.</p>",
+      "<p>Se não foi você que pediu, ignore este e-mail: sua senha continua a mesma.</p>",
+      rodape(),
+    ].join("");
+  const linkSeguro = escaparHtml(link);
+  return {
+    assunto: ASSUNTO_REDEFINIR_SENHA,
+    html: corpo(
+      `<p><a href="${linkSeguro}" style="display:inline-block;padding:12px 22px;border-radius:999px;` +
+        `background:#F4C7D8;color:#000;font-weight:700;text-decoration:none">Criar nova senha</a></p>` +
+        `<p style="font-size:12px;color:#555">Se o botão não abrir, copie este endereço no navegador:<br>${linkSeguro}</p>`
+    ),
+    htmlTrilha: corpo("<p>[link de redefinição oculto nesta cópia]</p>"),
   };
 }
 
