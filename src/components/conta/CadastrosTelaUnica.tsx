@@ -199,6 +199,8 @@ button.ct-grade-item.ct-grade-atual{background:var(--pink-100,#FCE7F0);border-co
 .ct-rapido input:not([type=checkbox]){width:92px;padding:7px 8px;border-radius:6px;border:1px solid var(--border);background:#fff;font-size:.85rem;font-weight:600;color:var(--ink);font-family:inherit;text-align:right}
 .ct-rapido input:not([type=checkbox]):focus{outline:2px solid var(--pink-600);outline-offset:0;border-color:var(--pink-600)}
 .ct-rapido label.ct-rapido-ativar{flex-direction:row;align-items:center;gap:5px;padding-bottom:8px;text-transform:none;font-size:.78rem;color:var(--ink)}
+/* a lista fica dentro de .ct-busca, cujo input tem 235px: a caixinha volta ao tamanho dela, colada no texto */
+.ct-rapido label.ct-rapido-ativar input{width:auto;padding:0;margin:0;border:none}
 .ct-rapido-ativo{padding-bottom:8px;font-size:.78rem;font-weight:700;color:#2E7D4F}
 .ct-drop .ct-rapido button.ct-rapido-salvar{width:auto;padding:8px 14px;border-radius:6px;background:var(--pink-600);color:#fff;font-size:.8rem}
 .ct-drop .ct-rapido button.ct-rapido-salvar:hover{background:var(--pink-600);filter:brightness(1.08)}
