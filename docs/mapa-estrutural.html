@@ -163,7 +163,7 @@
     </svg>
     <h1>Nuvem de Papel<small>Mapa estrutural do sistema</small></h1>
     <span class="badge-gov">Documento de governança</span>
-    <span class="versao">v1.24 · atualizado em 17/12/2026</span>
+    <span class="versao">v1.25 · atualizado em 17/12/2026</span>
   </div>
   <p class="regra">
     <b>Regra:</b> este mapa é atualizado <b>sempre que houver mudança estrutural</b> — rota nova ou
@@ -691,6 +691,7 @@
         <tr><th style="width:70px">Versão</th><th style="width:110px">Data</th><th>Mudança estrutural</th></tr>
       </thead>
       <tbody>
+        <tr><td class="v">v1.25</td><td>17/12/2026</td><td>Cadastro de produto: a busca do cabecalho mostra a foto de capa (96px, item_images position 0 ou foto_url; sem foto, a ilustrativa do setor), nome, SKU · GTIN · setor e preco de venda, no mesmo desenho da busca da home. So tela, sem migration. E2E produtos.cjs 29/29 (P2g2 foto 96px, P2g3 nome e SKU).</td></tr>
         <tr><td class="v">v1.24</td><td>17/12/2026</td><td>Esqueci minha senha: link no /login abre /login/esqueci (resposta sempre igual, 1 pedido a cada 2 min por e-mail); o link vai pela Resend (admin.generateLink recovery, sem SMTP do Supabase nem Redirect URLs) e aponta para /auth/confirmar?token_hash=..., que abre a sessao e leva a /login/nova-senha (minimo 8 caracteres). A copia em email_messages nao guarda o link (opcao htmlTrilha em src/lib/email.ts). Sem migration. E2E senha.cjs 20/20; login-google 16/16, acessibilidade 35/35, email 18/18.</td></tr>
         <tr><td class="v">v1.23</td><td>17/12/2026</td><td>Estoque (0062): baixa automática por local (Loja → Depósito → CD), entrada/devolução/cancelamento voltam para a Loja, Cadastro gera ajuste no ledger e só envia o local alterado, botão Comprar com saldo livre de CD+DP+LJ (item_stock_cd_public redefinida). Teste supabase/tests/0062_test.sql 10/10. E2E: cadeia completa verde (f4 32/32, f3 20/20, f6 35/35, clube 24/24, frete 13/13, pdv-v6 33/33, venda-manual 53/53, compras-v1 69/69).</td></tr>
         <tr><td class="v">v1.22</td><td>10/12/2026</td><td>Nova venda (0061): busca de cliente e produto sob demanda, venda sem cadastro no Cliente Balcao, orders.documento_cupom (CPF/CNPJ opcional, comprovante nao fiscal na tela). Webhook Mercado Pago: idempotencia por status (webhook_events.event_type = payment:&lt;status&gt;), rejected nao cancela pedido, cancelled so cancela aguardando_pagamento sem outro pagamento vivo, approved em pedido cancelado gera alerta (audit pagamento.aprovado_em_pedido_cancelado + e-mail EMAIL_AVISOS). E2E venda-manual.cjs 53/53, webhook-mp.cjs 21/21.</td></tr>
