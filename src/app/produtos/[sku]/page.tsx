@@ -13,6 +13,17 @@ function moeda(valor: number) {
 // Pagina do produto (grade). Topo: foto principal + 4 informacoes embaixo.
 // Direita: nome, preco, seletor de cor (variantes com foto) e carrinho.
 // Variante escolhida via ?v=SKU (ex.: /produtos/BLT38?v=BLT38A).
+// Grade (17/12/2026): o seletor so se chama "Cor" quando todo rotulo comeca
+// por uma cor; senao "Modelo" (ex.: "Modelo 2", "Tamanho G").
+const CORES = new Set(
+  "preto preta branco branca azul vermelho vermelha verde amarelo amarela rosa pink roxo roxa lilas laranja cinza marrom bege dourado dourada prata transparente colorido colorida vinho turquesa nude creme grafite".split(" ")
+);
+function tituloSeletor(rotulos: (string | null)[]) {
+  const ehCor = (r: string | null) =>
+    !!r && CORES.has(r.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[\s/-]+/)[0]);
+  return rotulos.length > 0 && rotulos.every(ehCor) ? "Cor" : "Modelo";
+}
+
 export default async function PaginaProdutoPage({
   params,
   searchParams,
@@ -59,7 +70,7 @@ export default async function PaginaProdutoPage({
                   marginBottom: 10,
                 }}
               >
-                Cor
+                {tituloSeletor(variantes.map((v) => v.cor))}
               </div>
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 22 }}>
                 {variantes.map((v) => {

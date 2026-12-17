@@ -24,6 +24,12 @@ export type VarejoProduct = {
   emDestaque: boolean;
   /** Lancamento (0055): lancamento_ate >= hoje (Brasilia). Carrossel + selo Novo. */
   emLancamento: boolean;
+  /**
+   * Grade (17/12/2026): quantos modelos ativos com preco o card resume
+   * (principal incluido). > 1 = card mostra o menor preco, soma o saldo e troca
+   * o carrinho por "Escolher modelo". So a vitrine preenche; a pagina do produto nao.
+   */
+  modelos?: number;
 };
 
 type ItemPriceWithCatalogItem = {
@@ -96,11 +102,12 @@ export async function getStoreProducts(): Promise<VarejoProduct[]> {
   const saldoCd = new Map((cdRows ?? []).map((r) => [r.item_id, Number(r.stock_on_hand)]));
 
   const porItem = new Map<string, VarejoProduct>();
+  // Grade (0051): variante (ex.: BLT38A) nao vira card proprio - aparece
+  // na pagina do produto principal (BLT38). Desde 17/12/2026 o card do
+  // principal resume os modelos: menor preco e saldo somado.
+  const modelosDe = new Map<string, VarejoProduct[]>();
   for (const row of data ?? []) {
     const item = row.catalog_items;
-    // Grade (0051): variante (ex.: BLT38A) nao vira card proprio - aparece
-    // na pagina do produto principal (BLT38).
-    if (item.grupo_pai && item.grupo_pai !== item.sku) continue;
     if (porItem.has(item.id)) continue; // ordenado: primeira linha é a base
     porItem.set(item.id, {
       id: item.id,
@@ -123,7 +130,32 @@ export async function getStoreProducts(): Promise<VarejoProduct[]> {
       emLancamento: ehLancamento(item.lancamento_ate),
     });
   }
-  return [...porItem.values()];
+
+  const todos = [...porItem.values()];
+  for (const p of todos) {
+    if (!p.grupoPai || p.grupoPai === p.sku) continue;
+    const lista = modelosDe.get(p.grupoPai) ?? [];
+    lista.push(p);
+    modelosDe.set(p.grupoPai, lista);
+  }
+  const cards: VarejoProduct[] = [];
+  for (const p of todos) {
+    if (p.grupoPai && p.grupoPai !== p.sku) continue;
+    const filhos = modelosDe.get(p.sku);
+    if (!filhos?.length) {
+      cards.push(p);
+      continue;
+    }
+    const grade = [p, ...filhos];
+    const comPreco = grade.filter((m) => m.price > 0);
+    cards.push({
+      ...p,
+      price: comPreco.length ? Math.min(...comPreco.map((m) => m.price)) : p.price,
+      estoque: grade.reduce((soma, m) => soma + Math.max(0, m.estoque ?? 0), 0),
+      modelos: grade.length,
+    });
+  }
+  return cards;
 }
 
 // ---------- Pagina do produto (grade, 0051) ----------
