@@ -108,7 +108,7 @@ export function OrcamentoForm({
   const [modo, setModo] = useState<"novo" | "entrar">("novo");
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<Sucesso | null>(null);
-  // undefined = conferindo; null = nao deu pra conferir; objeto = saldo CD e faixas de preco por item
+  // undefined = conferindo; null = nao deu pra conferir; objeto = saldo livre (0062) e faixas de preco por item
   const [info, setInfo] = useState<Record<string, InfoItemOrcamento> | null | undefined>(undefined);
   const [pendente, startTransition] = useTransition();
   const [cep, setCep] = useState("");
@@ -343,7 +343,7 @@ export function OrcamentoForm({
           <>
             {secao(
               "Em estoque",
-              "Pronta entrega pelo CD. Prazo de entrega conforme o seu CEP, informado no orçamento.",
+              "Pronta entrega. Prazo de entrega conforme o seu CEP, informado no orçamento.",
               emEstoque
             )}
             {secao(

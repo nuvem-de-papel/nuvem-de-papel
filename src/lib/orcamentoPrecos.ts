@@ -4,7 +4,7 @@
 export type FaixaPreco = { minQtd: number; preco: number };
 
 export type InfoItemOrcamento = {
-  /** Saldo do CD (item_stock_cd_public). 0 = sem linha. */
+  /** Saldo livre CD+DP+LJ (item_stock_cd_public, 0062). 0 = sem linha. */
   saldo: number;
   /** Faixas vigentes do canal varejo. Vazio = sem preco cadastrado. */
   faixas: FaixaPreco[];
