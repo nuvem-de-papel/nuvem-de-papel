@@ -269,6 +269,81 @@ export type ProdutoInput = {
   descricaoVitrine: string;
 };
 
+// Grade (0051): principal tem grupo_pai = proprio SKU; modelo aponta para o
+// SKU do principal. Regras (17/12/2026):
+// - vazio = produto unico;
+// - igual ao proprio SKU = principal (grava o SKU como esta, sem mudar a caixa);
+// - outro codigo: tem de existir e ser principal ou produto unico (nao modelo);
+// - principal com modelos nao pode virar modelo de outro (os modelos sumiriam);
+// - principal inativo esconde a grade inteira do site: salva, mas avisa.
+async function conferirGrade(
+  admin: ReturnType<typeof createAdminClient>,
+  p: { itemId: string | null; sku: string; grupoPai: string | null; ativo: boolean }
+): Promise<{ ok: true; grupoPai: string | null; aviso?: string } | { ok: false; erro: string }> {
+  const proprio = p.grupoPai !== null && p.grupoPai === p.sku.toUpperCase();
+
+  // Modelos que hoje apontam para este produto (so existe se ja era principal).
+  let modelos: { sku: string; active: boolean }[] = [];
+  if (p.itemId) {
+    const { data: atual } = await admin.from("catalog_items").select("sku").eq("id", p.itemId).maybeSingle();
+    if (atual?.sku) {
+      const { data } = await admin
+        .from("catalog_items")
+        .select("sku, active")
+        .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
+        .eq("grupo_pai", atual.sku)
+        .neq("sku", atual.sku);
+      modelos = data ?? [];
+    }
+  }
+
+  if (p.grupoPai === null || proprio) {
+    if (modelos.length > 0 && p.grupoPai === null) {
+      return {
+        ok: false,
+        erro: `Grade: este produto é o principal de ${modelos.length} modelo(s) (${modelos.map((m) => m.sku).join(", ")}). Mude a grade deles antes de apagar a daqui.`,
+      };
+    }
+    const ativos = modelos.filter((m) => m.active).length;
+    const aviso =
+      proprio && !p.ativo && ativos > 0
+        ? `Atenção: o principal está inativo, então os ${ativos} modelo(s) da grade não aparecem no site.`
+        : undefined;
+    return { ok: true, grupoPai: proprio ? p.sku : null, aviso };
+  }
+
+  if (modelos.length > 0) {
+    return {
+      ok: false,
+      erro: `Grade: este produto é o principal de ${modelos.length} modelo(s). Ele não pode virar modelo de ${p.grupoPai}.`,
+    };
+  }
+
+  // SKU no banco pode ter minusculas: procura exato e depois sem mudar a caixa.
+  const { data: candidatos } = await admin
+    .from("catalog_items")
+    .select("sku, grupo_pai, active")
+    .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
+    .in("sku", [...new Set([p.grupoPai, p.grupoPai.toLowerCase()])]);
+  const principal = (candidatos ?? [])[0];
+  if (!principal) {
+    return {
+      ok: false,
+      erro: `Grade: o código ${p.grupoPai} não existe. Digite o código interno do produto principal ou deixe vazio.`,
+    };
+  }
+  if (principal.grupo_pai && principal.grupo_pai !== principal.sku) {
+    return {
+      ok: false,
+      erro: `Grade: ${principal.sku} já é modelo de ${principal.grupo_pai}. Use ${principal.grupo_pai} na grade.`,
+    };
+  }
+  const aviso = !principal.active
+    ? `Atenção: o principal ${principal.sku} está inativo, então este modelo não aparece no site.`
+    : undefined;
+  return { ok: true, grupoPai: principal.sku, aviso };
+}
+
 export async function salvarProduto(input: ProdutoInput): Promise<ResultadoAcao & { id?: string }> {
   const gestor = await gestaoAtual();
   if (!gestor) return { ok: false, erro: "Sem permissão para esta ação." };
@@ -300,7 +375,7 @@ export async function salvarProduto(input: ProdutoInput): Promise<ResultadoAcao 
   const hidePriceTable = input.hidePriceTable === true;
   const emOferta = input.emOferta === true;
   const emDestaque = input.emDestaque === true;
-  const grupoPai = (input.grupoPai ?? "").trim().toUpperCase() || null;
+  let grupoPai = (input.grupoPai ?? "").trim().toUpperCase() || null;
   const cor = (input.cor ?? "").trim() || null;
   const lastAdj = (input.lastAdjustedAt ?? "").trim();
   if (lastAdj && !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(lastAdj)) {
@@ -387,6 +462,12 @@ export async function salvarProduto(input: ProdutoInput): Promise<ResultadoAcao 
 
   let itemId = input.id && /^[0-9a-f-]{36}$/i.test(input.id) ? input.id : null;
   const eraNovo = itemId === null;
+
+  // Grade (0051): confere o codigo do principal antes de gravar. Codigo errado
+  // fazia o modelo sumir do site sem aviso (17/12/2026).
+  const grade = await conferirGrade(admin, { itemId, sku, grupoPai, ativo: input.ativo });
+  if (!grade.ok) return grade;
+  grupoPai = grade.grupoPai;
 
   if (itemId) {
     const { error } = await admin
@@ -635,7 +716,7 @@ export async function salvarProduto(input: ProdutoInput): Promise<ResultadoAcao 
 
   revalidatePath("/configuracoes/cadastro");
   revalidatePath("/produtos");
-  return { ok: true, id: itemId ?? undefined };
+  return { ok: true, id: itemId ?? undefined, aviso: grade.aviso };
 }
 
 // ---------------------------------------------------------------------------

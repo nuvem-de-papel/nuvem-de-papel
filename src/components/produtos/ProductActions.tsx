@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { VarejoProduct } from "@/lib/products";
 import { useCart } from "@/components/carrinho/CartProvider";
@@ -59,6 +60,40 @@ export function ProductActions({
   function marcarFeito(setter: (v: boolean) => void) {
     setter(true);
     window.setTimeout(() => setter(false), 1200);
+  }
+
+  // Grade (17/12/2026): card de produto com modelos nao poe o principal no
+  // carrinho; leva a pessoa para a pagina escolher o modelo.
+  const temModelos = (produto.modelos ?? 0) > 1;
+  const hrefModelo = `/produtos/${encodeURIComponent(produto.sku)}`;
+
+  if (temModelos && grande && !somenteBotoes) {
+    return (
+      <div style={{ marginTop: 6 }}>
+        <p style={{ margin: "0 0 12px", fontSize: 13, color: "var(--ink-soft)" }}>
+          {produto.modelos} modelos · a partir de <strong style={{ color: "var(--ink)" }}>{formatPrice(produto.price)}</strong>
+        </p>
+        <Link
+          href={hrefModelo}
+          data-testid="escolher-modelo"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            height: 46,
+            borderRadius: 999,
+            border: "1.5px solid var(--ink)",
+            background: "linear-gradient(90deg, #F7C6E3, #DCCDF5)",
+            color: "var(--ink)",
+            fontWeight: 700,
+            fontSize: 15,
+            textDecoration: "none",
+          }}
+        >
+          Escolher modelo
+        </Link>
+      </div>
+    );
   }
 
   if (grande && !somenteBotoes) {
@@ -157,6 +192,21 @@ export function ProductActions({
             {formatPrice(produto.price)}
           </span>
         )}
+        {!somenteBotoes && temModelos && !semEstoque && (
+          <span
+            style={{
+              fontSize: grande ? 12 : 10,
+              fontWeight: 700,
+              color: "var(--ink)",
+              background: "var(--pink-100)",
+              borderRadius: 999,
+              padding: "3px 8px",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {produto.modelos} modelos
+          </span>
+        )}
         {!somenteBotoes && semEstoque && (
           <span
             style={{
@@ -174,6 +224,22 @@ export function ProductActions({
         )}
         {!somenteBotoes && <span style={{ flex: 1 }} />}
         <span aria-hidden="true" style={{ ...iconeStyle(false, false), visibility: "hidden" }} />
+        {temModelos ? (
+          <Link
+            href={hrefModelo}
+            data-testid="escolher-modelo"
+            aria-label={`Escolher modelo de ${produto.name}`}
+            title="Escolher modelo"
+            style={iconeStyle(false, false)}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" />
+              <rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" />
+              <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+          </Link>
+        ) : (
         <button
           type="button"
           aria-label={semEstoque ? `${produto.name}: produto sob consulta` : `Adicionar ${produto.name} ao carrinho`}
@@ -200,6 +266,7 @@ export function ProductActions({
             </svg>
           )}
         </button>
+        )}
       </div>
       {aviso && (
         <p
