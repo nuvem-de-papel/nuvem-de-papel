@@ -11,8 +11,8 @@ import {
 } from "@/lib/orcamentoConfig";
 
 // Envio do orcamento (0050). Regras:
-//  - nome, SKU e saldo do CD sao lidos do catalogo aqui, nunca do navegador;
-//  - tipo de prazo por item: 'estoque' se o CD cobre a quantidade, senao 'encomenda';
+//  - nome, SKU e saldo livre (CD+DP+LJ, 0062) sao lidos do catalogo aqui, nunca do navegador;
+//  - tipo de prazo por item: 'estoque' se o saldo livre cobre a quantidade, senao 'encomenda';
 //  - sem login: cria a conta (modo novo) ou entra (modo entrar) e vincula o cliente;
 //  - escrita com service_role (quote_requests e quote_request_items: RLS deny-all).
 
@@ -254,7 +254,7 @@ export async function enviarOrcamento(input: EnviarOrcamentoInput): Promise<Envi
   return { ok: true, protocolo: quoteId.slice(0, 8).toUpperCase(), confirmarEmail };
 }
 
-// Saldo do CD e faixas de preco (varejo, vigentes) por item da lista. So para
+// Saldo livre (0062) e faixas de preco (varejo, vigentes) por item da lista. So para
 // mostrar a tela: separa "Em estoque" / "Sob encomenda" e mostra valores de referencia.
 // Dado publico (mesmas fontes da vitrine). null = nao deu pra conferir.
 export async function infoItensOrcamento(ids: string[]): Promise<Record<string, InfoItemOrcamento> | null> {

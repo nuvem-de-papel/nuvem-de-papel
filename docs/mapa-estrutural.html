@@ -163,7 +163,7 @@
     </svg>
     <h1>Nuvem de Papel<small>Mapa estrutural do sistema</small></h1>
     <span class="badge-gov">Documento de governança</span>
-    <span class="versao">v1.21 · atualizado em 21/11/2026</span>
+    <span class="versao">v1.23 · atualizado em 17/12/2026</span>
   </div>
   <p class="regra">
     <b>Regra:</b> este mapa é atualizado <b>sempre que houver mudança estrutural</b> — rota nova ou
@@ -523,6 +523,7 @@
         <summary><span class="seta"></span><span class="titulo">Catálogo e estoque</span></summary>
         <div class="ramos"><ul class="folhas">
           <li><span class="tabela">catalog_items</span> <span class="tabela">item_fiscal_data</span> <span class="tabela">item_commercial_data</span> <span class="tabela">item_prices</span> <span class="tabela">item_supplier_data</span></li>
+          <li><span class="folha-nome">Estoque por local com baixa automática (0062)</span><span class="desc"><code>stock_locations.priority</code> Loja=1, Depósito=2, CD=3. Gatilho <code>trg_stock_movements_espelho_local</code>: venda tira da Loja, depois Depósito, depois CD; entrada/devolução/ajuste positivo vão para a Loja. Gatilho <code>trg_item_stock_by_location_ledger</code>: mudar o saldo de um local no Cadastro vira <code>ajuste</code> no ledger (recusa abaixo do reservado). Trava <code>app.estoque_espelho</code> evita laço. Vitrine/orçamento: <code>item_stock_cd_public</code> = saldo livre CD+DP+LJ (nome mantido). Tela do Cadastro segue CD, DP, LJ.</span></li>
           <li><span class="folha-nome">Grade (0051)</span><span class="desc"><code>catalog_items.grupo_pai</code> (SKU do principal; nulo = produto único) + <code>catalog_items.cor</code> (rótulo da variante). Cada variante é um item completo (preço, estoque, fotos). Ver AGENTS.md “Grade de produto”.</span></li>
           <li><span class="folha-nome">Lançamento (0055)</span><span class="desc"><code>catalog_items.lancamento_ate</code> (date, nulo = produto normal). É lançamento enquanto <code>lancamento_ate &gt;= hoje</code> (Brasília) — vence sozinho, sem cron. Cadastro sugere hoje + 30 dias (<code>src/lib/lancamento.ts</code>); home ganha o carrossel “Lançamentos” e o card o selo “Novo”.</span></li>
           <li><span class="tabela">item_images</span> <span class="desc">galeria por produto (0048): posição 0 = capa, 1-4 = detalhes.</span></li>
@@ -690,6 +691,7 @@
         <tr><th style="width:70px">Versão</th><th style="width:110px">Data</th><th>Mudança estrutural</th></tr>
       </thead>
       <tbody>
+        <tr><td class="v">v1.23</td><td>17/12/2026</td><td>Estoque (0062): baixa automática por local (Loja → Depósito → CD), entrada/devolução/cancelamento voltam para a Loja, Cadastro gera ajuste no ledger e só envia o local alterado, botão Comprar com saldo livre de CD+DP+LJ (item_stock_cd_public redefinida). Teste supabase/tests/0062_test.sql 10/10. E2E: cadeia completa verde (f4 32/32, f3 20/20, f6 35/35, clube 24/24, frete 13/13, pdv-v6 33/33, venda-manual 53/53, compras-v1 69/69).</td></tr>
         <tr><td class="v">v1.22</td><td>10/12/2026</td><td>Nova venda (0061): busca de cliente e produto sob demanda, venda sem cadastro no Cliente Balcao, orders.documento_cupom (CPF/CNPJ opcional, comprovante nao fiscal na tela). Webhook Mercado Pago: idempotencia por status (webhook_events.event_type = payment:&lt;status&gt;), rejected nao cancela pedido, cancelled so cancela aguardando_pagamento sem outro pagamento vivo, approved em pedido cancelado gera alerta (audit pagamento.aprovado_em_pedido_cancelado + e-mail EMAIL_AVISOS). E2E venda-manual.cjs 53/53, webhook-mp.cjs 21/21.</td></tr>
         <tr><td class="v">v1.21</td><td>21/11/2026</td><td>/conta/cadastro em 3 linhas com Senha + Repetir senha (action trocarSenha, audit cliente.senha_alterada sem a senha; vale para login Google). Menu do painel: depois de Publicacoes vem risco, Configuracoes, usuario logado (nome + papel) e Sair; rodape .admin-foot removido. Texto dos botoes do hero sempre preto. Sem migration.</td></tr>
         <tr><td class="v">v1.20</td><td>21/11/2026</td><td>Hero sem numeros ficticios; botoes Ver produtos / Conhecer o Clube (/clube) com borda rosa e preenchimento que troca no hover. Busca do topo (/api/produtos/busca) e busca do pedido corporativo mostram foto principal + nome + SKU + preco e casam tambem pela descricao. Sem migration.</td></tr>

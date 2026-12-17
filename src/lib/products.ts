@@ -8,7 +8,7 @@ export type VarejoProduct = {
   name: string;
   category: string | null;
   price: number;
-  /** Saldo do CD (0049). 0 = sob consulta: vitrine oferece pedido de orcamento. */
+  /** Saldo livre CD+DP+LJ (0062; antes so CD, 0049). 0 = sob consulta: vitrine oferece pedido de orcamento. */
   estoque: number | null;
   /** Foto real do produto (0032, catalog_items.foto_url). null = sem foto. */
   fotoUrl: string | null;
@@ -86,7 +86,7 @@ export async function getStoreProducts(): Promise<VarejoProduct[]> {
     return [];
   }
 
-  // Saldo do CD (0049) e a unica fonte de venda da vitrine. Falha ou sem
+  // Saldo livre CD+DP+LJ (0062) e a unica fonte de venda da vitrine. Falha ou sem
   // linha = 0 (sob consulta): fail-closed, nunca vende sem saldo confirmado.
   const { data: cdRows, error: cdError } = await supabase
     .from("item_stock_cd_public")
