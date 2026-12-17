@@ -21,6 +21,7 @@ import {
 import { gerarRelatorioProduto, type RelatorioProduto } from "@/app/configuracoes/importar/actions";
 import { gerarRelatorioPdf } from "@/lib/relatorio-pdf";
 import { ehLancamento, lancamentoPadrao, PRAZO_LANCAMENTO_DIAS } from "@/lib/lancamento";
+import { ProductImage } from "@/components/ProductImage";
 
 const UFS = [
   "AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO",
@@ -175,6 +176,14 @@ const css = String.raw`
 .ct-drop button:hover{background:var(--ink-faint)}
 .ct-drop .ct-drop-sub{display:block;font-size:.68rem;font-weight:500;color:var(--ink-soft);margin-top:1px}
 .ct-drop-vazio{padding:9px 10px;font-size:.78rem;color:var(--ink-soft)}
+/* busca de produto com foto, igual a busca da home (17/12/2026), foto maior (96px) */
+.ct-drop.ct-drop-prod{max-height:min(560px,70vh);padding:6px}
+.ct-drop.ct-drop-prod button.ct-drop-item{display:flex;align-items:center;gap:14px;padding:8px 14px 8px 8px;margin-bottom:6px;border-radius:12px;background:var(--pink-100,#FCE7F0);border:1px solid transparent}
+.ct-drop.ct-drop-prod button.ct-drop-item:last-child{margin-bottom:0}
+.ct-drop.ct-drop-prod button.ct-drop-item:hover,.ct-drop.ct-drop-prod button.ct-drop-item:focus-visible{background:var(--pink-100,#FCE7F0);border-color:#E084AC}
+.ct-drop-item-texto{flex:1;min-width:0}
+.ct-drop-item-nome{display:block;font-size:.88rem;font-weight:700;color:var(--ink);line-height:1.25}
+.ct-drop-item-preco{font-weight:700;font-size:.9rem;white-space:nowrap;color:var(--ink)}
 .ct-nav-prod{display:inline-flex;gap:3px;flex-shrink:0}
 .ct-nav-prod .ct-act{padding:7px 8px}
 .ct-pill{font-size:.66rem;text-transform:uppercase;letter-spacing:.04em;font-weight:700;padding:3px 10px;border-radius:999px;background:#fff;color:var(--ink-soft);border:1px solid var(--border);white-space:nowrap;flex-shrink:0}
@@ -1731,14 +1740,39 @@ export function CadastrosTelaUnica({
               }}
             />
             {buscaAberta && buscaQ.trim() && buscaPos && (
-              <span className="ct-drop" style={{ top: buscaPos.top, left: buscaPos.left, width: Math.max(buscaPos.width, 300) }}>
+              <span
+                className="ct-drop ct-drop-prod"
+                style={{
+                  top: buscaPos.top,
+                  left: Math.max(8, Math.min(buscaPos.left, window.innerWidth - 500)),
+                  width: Math.min(Math.max(buscaPos.width, 480), window.innerWidth - 16),
+                }}
+              >
                 {achadosBusca.length === 0 && <span className="ct-drop-vazio">Nenhum produto com esse nome, código de barras ou interno.</span>}
-                {achadosBusca.map((p) => (
-                  <button key={p.id} type="button" onMouseDown={(e) => { e.preventDefault(); escolherDaBusca(p); }}>
-                    {p.nome}
-                    <span className="ct-drop-sub">{p.sku}{p.gtin ? ` · ${p.gtin}` : ""}</span>
-                  </button>
-                ))}
+                {achadosBusca.map((p) => {
+                  // capa: foto da galeria na posição 0; sem galeria, a foto_url do produto
+                  const capa = [...p.fotos].sort((a, b) => a.position - b.position)[0]?.url || p.fotoUrl || null;
+                  return (
+                    <button key={p.id} type="button" className="ct-drop-item" onMouseDown={(e) => { e.preventDefault(); escolherDaBusca(p); }}>
+                      <ProductImage
+                        fotoUrl={capa}
+                        category={p.categoria}
+                        name={p.nome}
+                        iconSize={36}
+                        style={{ width: 96, height: 96, flex: "0 0 96px", borderRadius: 10, background: "#FFFFFF" }}
+                      />
+                      <span className="ct-drop-item-texto">
+                        <span className="ct-drop-item-nome">{p.nome}</span>
+                        <span className="ct-drop-sub">
+                          SKU {p.sku}
+                          {p.gtin ? ` · ${p.gtin}` : ""}
+                          {p.categoria ? ` · ${p.categoria}` : ""}
+                        </span>
+                      </span>
+                      {p.precoVenda > 0 && <span className="ct-drop-item-preco">{brl(p.precoVenda)}</span>}
+                    </button>
+                  );
+                })}
               </span>
             )}
           </span>
