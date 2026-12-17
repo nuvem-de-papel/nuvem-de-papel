@@ -90,7 +90,7 @@ export function ProductCard({ produto, grande = false }: { produto: VarejoProduc
         </Link>
       </h3>
       <ProductActions produto={produto} grande={grande} />
-      {produto.estoque !== null && produto.estoque > 0 && produto.estoque <= 5 && (
+      {!(produto.modelos && produto.modelos > 1) && produto.estoque !== null && produto.estoque > 0 && produto.estoque <= 5 && (
         <span
           style={{
             display: "block",

@@ -177,6 +177,12 @@ const css = String.raw`
 .ct-drop .ct-drop-sub{display:block;font-size:.68rem;font-weight:500;color:var(--ink-soft);margin-top:1px}
 .ct-drop-vazio{padding:9px 10px;font-size:.78rem;color:var(--ink-soft)}
 /* busca de produto com foto, igual a busca da home (17/12/2026), foto maior (96px) */
+.ct-grade-lista{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-4px 0 12px}
+.ct-grade-titulo{font-size:12px;font-weight:700;color:var(--ink-soft,#555)}
+button.ct-grade-item{display:inline-flex;align-items:center;gap:6px;border:1.5px solid #E084AC;background:#FFFFFF;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700;cursor:pointer;color:var(--ink,#111)}
+button.ct-grade-item.ct-grade-atual{background:var(--pink-100,#FCE7F0);border-color:var(--ink,#111)}
+.ct-grade-sku{font-weight:500;color:var(--ink-soft,#555)}
+.ct-grade-inativo{font-size:10px;background:#EEE;border-radius:999px;padding:1px 6px;color:#555}
 .ct-drop.ct-drop-prod{max-height:min(560px,70vh);padding:6px}
 .ct-drop.ct-drop-prod button.ct-drop-item{display:flex;align-items:center;gap:14px;padding:8px 14px 8px 8px;margin-bottom:6px;border-radius:12px;background:var(--pink-100,#FCE7F0);border:1px solid transparent}
 .ct-drop.ct-drop-prod button.ct-drop-item:last-child{margin-bottom:0}
@@ -824,6 +830,19 @@ export function CadastrosTelaUnica({
     setBuscaAberta(true);
   }
 
+  // Grade (0051): modelos do grupo do produto aberto (principal primeiro).
+  // Usa o que esta salvo; muda depois do Salvar.
+  const modelosGrade = useMemo(() => {
+    const atual = produtos.find((x) => x.id === prodId);
+    if (!atual) return null;
+    const grupo = atual.grupoPai || (produtos.some((x) => x.grupoPai === atual.sku && x.sku !== atual.sku) ? atual.sku : null);
+    if (!grupo) return null;
+    const itens = produtos
+      .filter((x) => x.sku === grupo || x.grupoPai === grupo)
+      .sort((a, b) => (a.sku === grupo ? -1 : b.sku === grupo ? 1 : a.sku.localeCompare(b.sku)));
+    return itens.length > 1 ? { grupo, itens } : null;
+  }, [produtos, prodId]);
+
   function escolherDaBusca(p: ProdutoCad) {
     carregarProduto(p);
     setBuscaQ("");
@@ -1038,7 +1057,7 @@ export function CadastrosTelaUnica({
     startTransition(async () => {
       const r = await salvarProduto(payload);
       if (r.ok) {
-        setFeedback({ tipo: "ok", texto: "Produto salvo com sucesso." });
+        setFeedback({ tipo: "ok", texto: r.aviso ? `Produto salvo. ${r.aviso}` : "Produto salvo com sucesso." });
         if (r.id) setProdId(r.id);
         router.refresh();
       } else {
@@ -2016,6 +2035,27 @@ export function CadastrosTelaUnica({
               <div className="ct-field"><label>Grade <span className="ct-hint">código do principal; vazio = produto único</span></label><input id="ct-prod-grupo-pai" placeholder="ex.: BLT38" /></div>
               <div className="ct-field"><label>Cor / modelo <span className="ct-hint">rótulo no seletor da página</span></label><input id="ct-prod-cor" placeholder="ex.: Modelo 2" /></div>
             </div>
+            {modelosGrade && (
+              <div className="ct-grade-lista" data-testid="ct-grade-lista">
+                <span className="ct-grade-titulo">
+                  Modelos da grade {modelosGrade.grupo} ({modelosGrade.itens.length}):
+                </span>
+                {modelosGrade.itens.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={"ct-grade-item" + (m.id === prodId ? " ct-grade-atual" : "")}
+                    aria-current={m.id === prodId ? "true" : undefined}
+                    title={`${m.sku} · ${m.nome}`}
+                    onClick={() => carregarProduto(m)}
+                  >
+                    {m.sku === modelosGrade.grupo ? "Principal" : m.cor || m.sku}
+                    <span className="ct-grade-sku">{m.sku}</span>
+                    {!m.ativo && <span className="ct-grade-inativo">inativo</span>}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="ct-row ct-r2" style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
               <label className="ct-checkline"><input type="checkbox" id="ct-prod-oculta-preco" />Não imprimir na tabela de preços</label>
               <label className="ct-checkline"><input type="checkbox" id="ct-prod-inativo" />Inativo</label>
