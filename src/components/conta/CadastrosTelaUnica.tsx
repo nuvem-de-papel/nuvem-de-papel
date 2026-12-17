@@ -7,6 +7,7 @@ import { alternarStatus } from "@/app/configuracoes/usuarios/actions";
 import {
   buscarGtinExterno,
   decidirContaCorporativa,
+  excluirProduto,
   gerarDescricaoProduto,
   importarProdutoFornecedor,
   removerCliente,
@@ -1066,6 +1067,69 @@ export function CadastrosTelaUnica({
     });
   }
 
+  // Replicar (17/12/2026): mesmo produto em outra cor/estampa, cada um com o
+  // seu codigo de barras. Copia o formulario como esta e vira um produto NOVO:
+  // limpa codigo interno, codigos de barras, cor e estoque. A copia entra na
+  // grade do original (Opcao A do Joaquim) e o codigo interno vem sugerido
+  // (<principal>-2, -3...). Nada grava ate clicar Salvar.
+  function replicarProdutoUI() {
+    const atual = prodId ? produtos.find((x) => x.id === prodId) : undefined;
+    if (!atual) {
+      setFeedback({ tipo: "err", texto: "Abra um produto já salvo para replicar." });
+      return;
+    }
+    const grupo = (atual.grupoPai || atual.sku).toUpperCase();
+    const usados = new Set(produtos.map((x) => x.sku.toUpperCase()));
+    let n = 2;
+    while (usados.has(`${grupo}-${n}`)) n++;
+    // galeria (item_images) e do produto original: a copia leva a capa como foto
+    if (!val("ct-prod-foto").trim() && fotosProduto.length > 0) {
+      const capa = [...fotosProduto].sort((a, b) => a.position - b.position)[0];
+      setVal("ct-prod-foto", capa.url);
+    }
+    atualizarFotoPreview();
+    setFotosProduto([]);
+    setFotoAtivaPos(0);
+    setProdId(null);
+    setSkuQ(`${grupo}-${n}`);
+    setVal("ct-prod-gtin", "");
+    setVal("ct-prod-gtin-inner", "");
+    setVal("ct-prod-gtin-master", "");
+    syncGtins();
+    setVal("ct-prod-cor", "");
+    setVal("ct-prod-grupo-pai", grupo);
+    locaisEstoque.forEach((loc) => setVal(`ct-prod-estoque-${loc.id}`, ""));
+    recalcEstoqueTotal();
+    setFeedback({
+      tipo: "ok",
+      texto: `Cópia de ${atual.sku} pronta (ainda não salva). Digite o código de barras e a cor e clique Salvar. Ela entra na grade ${grupo}.${atual.cor ? "" : ` Dica: preencha também a cor do ${atual.sku}.`}`,
+    });
+    const gtinEl = g<HTMLInputElement>("ct-prod-gtin");
+    if (gtinEl) gtinEl.focus();
+  }
+
+  // Excluir (17/12/2026): so cadastro sem historico (o servidor confere e
+  // recusa com o motivo). Com historico, o caminho e Inativo.
+  function excluirProdutoUI() {
+    const atual = prodId ? produtos.find((x) => x.id === prodId) : undefined;
+    if (!atual) {
+      setFeedback({ tipo: "err", texto: "Abra um produto já salvo para excluir." });
+      return;
+    }
+    if (!window.confirm(`Excluir o produto ${atual.sku} - ${atual.nome}? Só funciona se ele nunca teve movimento.`)) return;
+    setFeedback(null);
+    startTransition(async () => {
+      const r = await excluirProduto({ id: atual.id });
+      if (!r.ok) {
+        setFeedback({ tipo: "err", texto: r.erro });
+        return;
+      }
+      carregarProduto(null);
+      setFeedback({ tipo: "ok", texto: `Produto ${atual.sku} excluído.` });
+      router.refresh();
+    });
+  }
+
   // Bloco 2 (0031): importar cadastro por link do fornecedor (Reval). Busca
   // no servidor, parseia e PREENCHE o form - nao grava nada (usuario revisa
   // e clica Salvar). Peso unitario ja vem calculado (peso emb / qtd emb).
@@ -1327,6 +1391,9 @@ export function CadastrosTelaUnica({
   );
   const iconeLixeira = (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m2 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7" /></svg>
+  );
+  const iconeCopiar = (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></svg>
   );
   const iconeLupa = (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="6" /><path d="m20 20-3.5-3.5" /></svg>
@@ -1806,6 +1873,24 @@ export function CadastrosTelaUnica({
             {iconeCheck}{salvando ? "Salvando..." : "Salvar"}
           </button>
           <button className="ct-act" onClick={() => carregarProduto(null)}>{iconePlus}Incluir</button>
+          <button
+            id="ct-btn-replicar"
+            className="ct-act"
+            title="Copia este produto para cadastrar outra cor ou estampa (muda só código de barras, cor e código interno)"
+            onClick={replicarProdutoUI}
+            disabled={!prodId || salvando}
+          >
+            {iconeCopiar}Replicar
+          </button>
+          <button
+            id="ct-btn-excluir-produto"
+            className="ct-act"
+            title="Exclui só produto sem nenhum movimento (estoque, venda, compra, orçamento)"
+            onClick={excluirProdutoUI}
+            disabled={!prodId || salvando}
+          >
+            {iconeLixeira}Excluir
+          </button>
           <button className="ct-act" onClick={() => setMostrarImport((v) => !v)} aria-pressed={mostrarImport}>{iconeLupa}Busca web</button>
           <button
             id="ct-btn-relatorio"

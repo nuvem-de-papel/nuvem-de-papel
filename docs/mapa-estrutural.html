@@ -163,7 +163,7 @@
     </svg>
     <h1>Nuvem de Papel<small>Mapa estrutural do sistema</small></h1>
     <span class="badge-gov">Documento de governança</span>
-    <span class="versao">v1.26 · atualizado em 17/12/2026</span>
+    <span class="versao">v1.27 · atualizado em 17/12/2026</span>
   </div>
   <p class="regra">
     <b>Regra:</b> este mapa é atualizado <b>sempre que houver mudança estrutural</b> — rota nova ou
@@ -425,7 +425,7 @@
         <div class="ramos">
           <ul class="folhas">
             <li><span class="rota">/configuracoes/cadastro?tela=cliente</span> <span class="folha-nome">Clientes</span></li>
-            <li><span class="rota">/configuracoes/cadastro?tela=produto</span> <span class="folha-nome">Produtos</span></li>
+            <li><span class="rota">/configuracoes/cadastro?tela=produto</span> <span class="folha-nome">Produtos</span><span class="desc">Replicar (copia o produto para outra cor/estampa: limpa códigos de barras, cor e estoque, sugere &lt;principal&gt;-N e entra na grade) e Excluir (só sem histórico: estoque, venda, compra, orçamento, avaliação, marketplace ou principal com modelos; senão Inativo)</span></li>
             <li><span class="rota">/configuracoes/cadastro?tela=fornecedor</span> <span class="folha-nome">Fornecedores</span></li>
             <li><span class="rota">/configuracoes/cadastro?tela=revenda</span> <span class="folha-nome">Revendas</span></li>
           </ul>
@@ -691,6 +691,7 @@
         <tr><th style="width:70px">Versão</th><th style="width:110px">Data</th><th>Mudança estrutural</th></tr>
       </thead>
       <tbody>
+        <tr><td class="v">v1.27</td><td>17/12/2026</td><td>Cadastro de produto: botões Replicar (copia o formulário como produto novo na mesma grade; limpa GTIN, GTIN inner/master, cor e estoque) e Excluir (server action excluirProduto, audit produto.removido; recusa com histórico porque o ledger stock_movements é imutável). E2E replicar-excluir.cjs 23/23; grade.cjs reaproveita os itens de teste que o ledger não deixa apagar.</td></tr>
         <tr><td class="v">v1.26</td><td>17/12/2026</td><td>Grade de produtos (0051): salvarProduto confere a grade (codigo inexistente e modelo de modelo recusados; principal com modelos nao perde a grade; principal inativo salva com aviso; grade em minusculas grava o SKU do principal). Card do principal resume os modelos (menor preco, saldo somado, "N modelos") e troca o carrinho por "Escolher modelo" (VarejoProduct.modelos). Seletor da pagina: "Cor" so se todo rotulo for cor, senao "Modelo". Cadastro lista os modelos da grade com link. So tela e regra, sem migration. E2E grade.cjs 19/19.</td></tr>
         <tr><td class="v">v1.25</td><td>17/12/2026</td><td>Cadastro de produto: a busca do cabecalho mostra a foto de capa (96px, item_images position 0 ou foto_url; sem foto, a ilustrativa do setor), nome, SKU · GTIN · setor e preco de venda, no mesmo desenho da busca da home. So tela, sem migration. E2E produtos.cjs 29/29 (P2g2 foto 96px, P2g3 nome e SKU).</td></tr>
         <tr><td class="v">v1.24</td><td>17/12/2026</td><td>Esqueci minha senha: link no /login abre /login/esqueci (resposta sempre igual, 1 pedido a cada 2 min por e-mail); o link vai pela Resend (admin.generateLink recovery, sem SMTP do Supabase nem Redirect URLs) e aponta para /auth/confirmar?token_hash=..., que abre a sessao e leva a /login/nova-senha (minimo 8 caracteres). A copia em email_messages nao guarda o link (opcao htmlTrilha em src/lib/email.ts). Sem migration. E2E senha.cjs 20/20; login-google 16/16, acessibilidade 35/35, email 18/18.</td></tr>

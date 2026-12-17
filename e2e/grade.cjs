@@ -47,17 +47,28 @@ function check(nome, cond, detalhe = "") {
   console.log(`${cond ? "PASS" : "FAIL"} - ${nome}${detalhe ? " | " + detalhe : ""}`);
 }
 
+// O ledger de estoque e imutavel (0007): item que ganhou saldo nao sai mais do
+// banco. Limpeza apaga um por um o que der e deixa o resto inativo e com
+// saldo 0; a proxima rodada reaproveita a linha (17/12/2026).
 async function limpar() {
-  await admin.from("catalog_items").delete().eq("tenant_id", TENANT).like("sku", "SKU-E2E-GRADE-%");
+  const { data } = await admin.from("catalog_items").select("id, sku").eq("tenant_id", TENANT).like("sku", "SKU-E2E-GRADE-%");
+  for (const it of data ?? []) {
+    const { error } = await admin.from("catalog_items").delete().eq("id", it.id);
+    if (error) {
+      await definirSaldoCd(admin, it.id, 0).catch(() => {});
+      await admin.from("catalog_items").update({ active: false, grupo_pai: null, cor: null }).eq("id", it.id);
+    }
+  }
 }
 
 async function semear(sku, grupoPai, cor, preco, saldo) {
-  const { data, error } = await admin
-    .from("catalog_items")
-    .insert({ tenant_id: TENANT, sku, name: NOME, category: "E2E", active: true, grupo_pai: grupoPai, cor })
-    .select("id")
-    .single();
+  const linha = { tenant_id: TENANT, sku, name: NOME, category: "E2E", active: true, grupo_pai: grupoPai, cor };
+  const { data: existente } = await admin.from("catalog_items").select("id").eq("tenant_id", TENANT).eq("sku", sku).maybeSingle();
+  const { data, error } = existente
+    ? await admin.from("catalog_items").update(linha).eq("id", existente.id).select("id").single()
+    : await admin.from("catalog_items").insert(linha).select("id").single();
   if (error) throw new Error(`seed ${sku}: ${error.message}`);
+  await admin.from("item_prices").delete().eq("item_id", data.id);
   const { error: eP } = await admin
     .from("item_prices")
     .insert({ item_id: data.id, channel: "varejo", price: preco, min_quantity: 1, valid_from: "1970-01-01" });
