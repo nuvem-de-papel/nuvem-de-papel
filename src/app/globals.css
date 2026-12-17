@@ -2434,6 +2434,18 @@ body:has(.admin-shell) .wchat { display: none; }
 .corp-acesso-entrar .corp-info ul { line-height: 1.6; }
 .corp-acesso-entrar .corp-escolha { margin: 0 0 12px; }
 .corp-acesso-entrar .corp-escolha button { font-size: 13px; padding: 7px 12px; }
+/* 17/12/2026: acesso corporativo sobre o fundo de fotos do /login, caixas em
+   vidro com o degrade da barra do topo (mesmo efeito do .login-vidro). */
+.corp-fundo { min-height: calc(100vh - 110px); }
+.corp-fundo .corp-info, .corp-fundo .corp-caixa {
+  color: #000;
+  background: linear-gradient(135deg, rgba(244, 199, 216, 0.82), rgba(217, 200, 242, 0.82));
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.25);
+}
+.corp-fundo .corp-info p { color: #1f1f1f; }
 @media (max-width: 1100px) { .corp-linha-2 { grid-template-columns: 1fr 2fr 1fr; } }
 @media (max-width: 860px) { .corp-acesso { grid-template-columns: minmax(0, 1fr); } .corp-linha-senha { grid-template-columns: 1fr 1fr; } .corp-acoes-senha { grid-column: 1 / -1; } .corp-linha-1, .corp-linha-3 { grid-template-columns: minmax(0, 1fr); } .corp-linha-2 { grid-template-columns: 1fr 1fr; } }
 .conta-form-acoes { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
