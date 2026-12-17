@@ -139,6 +139,10 @@ async function main() {
     const campos = await linha(page, SKU.A).locator(".ct-rapido input").count();
     check("S2 linha tem Custo, Venda, Qtd. LJ e Ativar", campos === 4, `${campos} campos`);
     check("S3 Ativar ja vem marcado no inativo", await linha(page, SKU.A).locator(".ct-rapido-ativar input").isChecked());
+    const [larguraCaixa, larguraRotulo] = await linha(page, SKU.A)
+      .locator(".ct-rapido-ativar")
+      .evaluate((l) => [l.querySelector("input").getBoundingClientRect().width, l.getBoundingClientRect().width].map(Math.round));
+    check("S3b caixinha Ativar colada no texto", larguraCaixa <= 20 && larguraRotulo <= 80, `caixa ${larguraCaixa}px, rotulo ${larguraRotulo}px`);
     check("S4 produto ativo mostra Ativo", (await linha(page, SKU.B).locator(".ct-rapido-ativo").count()) === 1);
     const larg = await page.locator(".ct-drop-prod").evaluate((e) => e.getBoundingClientRect().width);
     check("S5 lista mais larga (>= 1000px)", larg >= 1000, `${Math.round(larg)}px`);
