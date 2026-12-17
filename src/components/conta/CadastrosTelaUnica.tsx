@@ -8,6 +8,7 @@ import {
   buscarGtinExterno,
   decidirContaCorporativa,
   excluirProduto,
+  salvarRapidoProduto,
   gerarDescricaoProduto,
   importarProdutoFornecedor,
   removerCliente,
@@ -185,9 +186,25 @@ button.ct-grade-item.ct-grade-atual{background:var(--pink-100,#FCE7F0);border-co
 .ct-grade-sku{font-weight:500;color:var(--ink-soft,#555)}
 .ct-grade-inativo{font-size:10px;background:#EEE;border-radius:999px;padding:1px 6px;color:#555}
 .ct-drop.ct-drop-prod{max-height:min(560px,70vh);padding:6px}
-.ct-drop.ct-drop-prod button.ct-drop-item{display:flex;align-items:center;gap:14px;padding:8px 14px 8px 8px;margin-bottom:6px;border-radius:12px;background:var(--pink-100,#FCE7F0);border:1px solid transparent}
-.ct-drop.ct-drop-prod button.ct-drop-item:last-child{margin-bottom:0}
-.ct-drop.ct-drop-prod button.ct-drop-item:hover,.ct-drop.ct-drop-prod button.ct-drop-item:focus-visible{background:var(--pink-100,#FCE7F0);border-color:#E084AC}
+.ct-drop-linha{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-bottom:6px;padding-right:10px;border-radius:12px;background:var(--pink-100,#FCE7F0);border:1px solid transparent}
+.ct-drop-linha:last-child{margin-bottom:0}
+.ct-drop-linha:hover,.ct-drop-linha:focus-within{border-color:#E084AC}
+.ct-drop-linha.ct-rapido-ok{background:#E8F6EC;border-color:#6CC08A}
+.ct-drop-linha.ct-rapido-err{border-color:#D9534F}
+.ct-drop.ct-drop-prod button.ct-drop-item{display:flex;align-items:center;gap:14px;flex:1 1 300px;min-width:0;width:auto;padding:8px 6px 8px 8px;border-radius:12px;background:transparent;border:none}
+.ct-drop.ct-drop-prod button.ct-drop-item:hover{background:transparent}
+.ct-rapido-dica{display:block;padding:4px 8px 8px;font-size:.72rem;font-weight:600;color:var(--ink-soft)}
+.ct-rapido{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.ct-rapido label{display:flex;flex-direction:column;gap:2px;font-size:.66rem;font-weight:700;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em}
+.ct-rapido input:not([type=checkbox]){width:92px;padding:7px 8px;border-radius:6px;border:1px solid var(--border);background:#fff;font-size:.85rem;font-weight:600;color:var(--ink);font-family:inherit;text-align:right}
+.ct-rapido input:not([type=checkbox]):focus{outline:2px solid var(--pink-600);outline-offset:0;border-color:var(--pink-600)}
+.ct-rapido label.ct-rapido-ativar{flex-direction:row;align-items:center;gap:5px;padding-bottom:8px;text-transform:none;font-size:.78rem;color:var(--ink)}
+.ct-rapido-ativo{padding-bottom:8px;font-size:.78rem;font-weight:700;color:#2E7D4F}
+.ct-drop .ct-rapido button.ct-rapido-salvar{width:auto;padding:8px 14px;border-radius:6px;background:var(--pink-600);color:#fff;font-size:.8rem}
+.ct-drop .ct-rapido button.ct-rapido-salvar:hover{background:var(--pink-600);filter:brightness(1.08)}
+.ct-drop .ct-rapido button.ct-rapido-salvar:disabled{opacity:.6;cursor:wait}
+.ct-rapido-msg{align-self:center;max-width:190px;font-size:.74rem;font-weight:700;color:#2E7D4F;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-rapido-err .ct-rapido-msg{color:#B3261E;white-space:normal}
 .ct-drop-item-texto{flex:1;min-width:0}
 .ct-drop-item-nome{display:block;font-size:.88rem;font-weight:700;color:var(--ink);line-height:1.25}
 .ct-drop-item-preco{font-weight:700;font-size:.9rem;white-space:nowrap;color:var(--ink)}
@@ -437,6 +454,16 @@ export type ProdutoCad = {
   // 0044: saldo por local de estoque (loja/deposito/cd) — chave = stock_locations.id.
   // Cadastro manual; NAO e o ledger de vendas (item_stock/stock_movements, 0007).
   estoquePorLocal: Record<string, number>;
+};
+
+// Salvar rapido na lista da busca (17/12/2026): o que foi digitado na linha.
+type RapidoLinha = {
+  custo: string;
+  venda: string;
+  qtd: string;
+  ativar: boolean;
+  estado: "" | "salvando" | "ok" | "err";
+  msg: string;
 };
 
 // 0044: local fisico de estoque (loja/deposito/cd) — vem de stock_locations,
@@ -691,6 +718,9 @@ export function CadastrosTelaUnica({
   const [buscaQ, setBuscaQ] = useState("");
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [buscaPos, setBuscaPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  // salvar rapido na lista da busca (17/12/2026): uma linha por produto, com
+  // custo, venda, qtd da LJ e Ativar; chave = id do produto.
+  const [rapido, setRapido] = useState<Record<string, RapidoLinha>>({});
   // menu de relatórios do cadastro (botão Relatório)
   const [relAberto, setRelAberto] = useState(false);
   const [relPos, setRelPos] = useState<{ top: number; left: number } | null>(null);
@@ -822,7 +852,7 @@ export function CadastrosTelaUnica({
           p.gtin.toLowerCase().includes(q) ||
           p.sku.toLowerCase().includes(q)
       )
-      .slice(0, 12);
+      .slice(0, 40);
   }, [buscaQ, produtos]);
 
   function abrirBusca(el: HTMLElement) {
@@ -848,6 +878,85 @@ export function CadastrosTelaUnica({
     carregarProduto(p);
     setBuscaQ("");
     setBuscaAberta(false);
+  }
+
+  // ---- salvar rapido na lista da busca (17/12/2026) -------------------------
+  // Decisoes do Joaquim: quantidade vai para a LJ e SUBSTITUI o saldo de la;
+  // "Ativar" ja vem marcado e liga o produto. Campo vazio = nao mexe.
+  const lojaLocal = useMemo(() => locaisEstoque.find((l) => l.code === "loja") ?? null, [locaisEstoque]);
+  const num2 = (n: number) => n.toFixed(2).replace(".", ",");
+
+  function linhaRapido(p: ProdutoCad): RapidoLinha {
+    return (
+      rapido[p.id] ?? {
+        custo: p.precoCusto > 0 ? num2(p.precoCusto) : "",
+        venda: p.precoVenda > 0 ? num2(p.precoVenda) : "",
+        qtd: lojaLocal && p.estoquePorLocal[lojaLocal.id] != null ? String(p.estoquePorLocal[lojaLocal.id]) : "",
+        ativar: true,
+        estado: "",
+        msg: "",
+      }
+    );
+  }
+
+  function mudarRapido(p: ProdutoCad, campo: Partial<RapidoLinha>) {
+    setRapido((r) => ({ ...r, [p.id]: { ...linhaRapido(p), ...r[p.id], estado: "", msg: "", ...campo } }));
+  }
+
+  async function salvarRapidoUI(p: ProdutoCad) {
+    const l = linhaRapido(p);
+    // "1.234,56", "12,5" ou "12.50" viram numero; vazio = nao mexe
+    const conv = (t: string): string | null => {
+      if (!t.trim()) return "";
+      const n = lerNum(t);
+      return n === null ? null : String(n);
+    };
+    const custo = conv(l.custo);
+    const venda = conv(l.venda);
+    const qtd = conv(l.qtd);
+    if (custo === null || venda === null || qtd === null) {
+      mudarRapido(p, { estado: "err", msg: "Número inválido." });
+      return;
+    }
+    setRapido((r) => ({ ...r, [p.id]: { ...l, estado: "salvando", msg: "" } }));
+    const res = await salvarRapidoProduto({
+      id: p.id,
+      precoCusto: custo,
+      precoVenda: venda,
+      qtdLoja: lojaLocal ? qtd : "",
+      ativar: !p.ativo && l.ativar,
+    });
+    if (!res.ok) {
+      setRapido((r) => ({ ...r, [p.id]: { ...l, estado: "err", msg: res.erro } }));
+      return;
+    }
+    setRapido((r) => ({ ...r, [p.id]: { ...l, estado: "ok", msg: res.aviso ?? "Salvo" } }));
+    // produto aberto no formulario: acompanha o que acabou de gravar
+    if (prodId === p.id) {
+      if (custo) setVal("ct-prod-custo", brl(Number(custo)));
+      if (venda) setVal("ct-prod-venda", brl(Number(venda)));
+      if (res.margemPct != null) setVal("ct-prod-margem", pct(res.margemPct));
+      if (lojaLocal && qtd) setVal(`ct-prod-estoque-${lojaLocal.id}`, qtd);
+      const inativo = g<HTMLInputElement>("ct-prod-inativo");
+      if (inativo && res.ativo) inativo.checked = false;
+      recalcEstoqueTotal();
+    }
+    router.refresh();
+  }
+
+  // Enter numa linha: salva e leva o cursor para o custo da proxima linha.
+  function teclaRapido(e: React.KeyboardEvent<HTMLInputElement>, p: ProdutoCad, idx: number) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void salvarRapidoUI(p);
+      const prox = document.querySelector<HTMLInputElement>(`[data-rapido-custo="${idx + 1}"]`);
+      if (prox) {
+        prox.focus();
+        prox.select();
+      }
+    }
+    // Esc volta para a busca (a lista continua; Esc de novo na busca limpa)
+    if (e.key === "Escape") g<HTMLInputElement>("ct-prod-busca")?.focus();
   }
 
   // fecha os dropdowns se o clique cair fora deles (o header tem overflow-x:auto,
@@ -1816,7 +1925,11 @@ export function CadastrosTelaUnica({
                 abrirBusca(e.currentTarget);
               }}
               onFocus={(e) => { if (buscaQ.trim()) abrirBusca(e.currentTarget); }}
-              onBlur={() => setTimeout(() => setBuscaAberta(false), 150)}
+              onBlur={(e) => {
+                // foco indo para um campo da lista (salvar rapido): a lista fica aberta
+                if ((e.relatedTarget as HTMLElement | null)?.closest(".ct-drop")) return;
+                setTimeout(() => setBuscaAberta(false), 150);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && achadosBusca[0]) {
                   e.preventDefault();
@@ -1828,35 +1941,99 @@ export function CadastrosTelaUnica({
             {buscaAberta && buscaQ.trim() && buscaPos && (
               <span
                 className="ct-drop ct-drop-prod"
-                style={{
-                  top: buscaPos.top,
-                  left: Math.max(8, Math.min(buscaPos.left, window.innerWidth - 500)),
-                  width: Math.min(Math.max(buscaPos.width, 480), window.innerWidth - 16),
-                }}
+                style={(() => {
+                  const largura = Math.min(Math.max(buscaPos.width, 1060), window.innerWidth - 16);
+                  return {
+                    top: buscaPos.top,
+                    left: Math.max(8, Math.min(buscaPos.left, window.innerWidth - largura - 8)),
+                    width: largura,
+                  };
+                })()}
               >
                 {achadosBusca.length === 0 && <span className="ct-drop-vazio">Nenhum produto com esse nome, código de barras ou interno.</span>}
-                {achadosBusca.map((p) => {
+                {achadosBusca.length > 0 && (
+                  <span className="ct-rapido-dica">
+                    Digite custo, venda e quantidade da LJ e tecle Enter para salvar e ir para o próximo. Clique na foto ou no nome para abrir o cadastro.
+                  </span>
+                )}
+                {achadosBusca.map((p, idx) => {
                   // capa: foto da galeria na posição 0; sem galeria, a foto_url do produto
                   const capa = [...p.fotos].sort((a, b) => a.position - b.position)[0]?.url || p.fotoUrl || null;
+                  const l = linhaRapido(p);
                   return (
-                    <button key={p.id} type="button" className="ct-drop-item" onMouseDown={(e) => { e.preventDefault(); escolherDaBusca(p); }}>
-                      <ProductImage
-                        fotoUrl={capa}
-                        category={p.categoria}
-                        name={p.nome}
-                        iconSize={36}
-                        style={{ width: 96, height: 96, flex: "0 0 96px", borderRadius: 10, background: "#FFFFFF" }}
-                      />
-                      <span className="ct-drop-item-texto">
-                        <span className="ct-drop-item-nome">{p.nome}</span>
-                        <span className="ct-drop-sub">
-                          SKU {p.sku}
-                          {p.gtin ? ` · ${p.gtin}` : ""}
-                          {p.categoria ? ` · ${p.categoria}` : ""}
+                    <span key={p.id} className={`ct-drop-linha${l.estado === "ok" ? " ct-rapido-ok" : ""}${l.estado === "err" ? " ct-rapido-err" : ""}`}>
+                      <button type="button" className="ct-drop-item" onMouseDown={(e) => { e.preventDefault(); escolherDaBusca(p); }}>
+                        <ProductImage
+                          fotoUrl={capa}
+                          category={p.categoria}
+                          name={p.nome}
+                          iconSize={36}
+                          style={{ width: 96, height: 96, flex: "0 0 96px", borderRadius: 10, background: "#FFFFFF" }}
+                        />
+                        <span className="ct-drop-item-texto">
+                          <span className="ct-drop-item-nome">{p.nome}</span>
+                          <span className="ct-drop-sub">
+                            SKU {p.sku}
+                            {p.gtin ? ` · ${p.gtin}` : ""}
+                            {p.categoria ? ` · ${p.categoria}` : ""}
+                          </span>
+                        </span>
+                      </button>
+                      <span className="ct-rapido" role="group" aria-label={`Salvar rápido: ${p.nome}`}>
+                        <label>
+                          Custo
+                          <input
+                            data-rapido-custo={idx}
+                            inputMode="decimal"
+                            placeholder="0,00"
+                            value={l.custo}
+                            onChange={(e) => mudarRapido(p, { custo: e.target.value })}
+                            onKeyDown={(e) => teclaRapido(e, p, idx)}
+                          />
+                        </label>
+                        <label>
+                          Venda
+                          <input
+                            inputMode="decimal"
+                            placeholder="0,00"
+                            value={l.venda}
+                            onChange={(e) => mudarRapido(p, { venda: e.target.value })}
+                            onKeyDown={(e) => teclaRapido(e, p, idx)}
+                          />
+                        </label>
+                        {lojaLocal && (
+                          <label>
+                            Qtd. LJ
+                            <input
+                              inputMode="numeric"
+                              placeholder="0"
+                              value={l.qtd}
+                              onChange={(e) => mudarRapido(p, { qtd: e.target.value })}
+                              onKeyDown={(e) => teclaRapido(e, p, idx)}
+                            />
+                          </label>
+                        )}
+                        {p.ativo ? (
+                          <span className="ct-rapido-ativo">Ativo</span>
+                        ) : (
+                          <label className="ct-rapido-ativar">
+                            <input type="checkbox" checked={l.ativar} onChange={(e) => mudarRapido(p, { ativar: e.target.checked })} />
+                            Ativar
+                          </label>
+                        )}
+                        <button
+                          type="button"
+                          className="ct-rapido-salvar"
+                          disabled={l.estado === "salvando"}
+                          onClick={() => void salvarRapidoUI(p)}
+                        >
+                          {l.estado === "salvando" ? "..." : "Salvar"}
+                        </button>
+                        <span className="ct-rapido-msg" role="status" title={l.msg}>
+                          {l.estado === "ok" ? `\u2713 ${l.msg}` : l.estado === "err" ? l.msg : ""}
                         </span>
                       </span>
-                      {p.precoVenda > 0 && <span className="ct-drop-item-preco">{brl(p.precoVenda)}</span>}
-                    </button>
+                    </span>
                   );
                 })}
               </span>
