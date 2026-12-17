@@ -22,6 +22,7 @@ Atualizada em 2026-12-16. Fonte: AGENTS.md (seção 1), REGISTRO-AMBIENTES do hu
 
 - CLI da pasta de trabalho: ligado a `cwfvxthfwbvpfjhsxpmc`.
 - CLI da pasta de produção: ligado a `cbnmnpnpioukbzircmzn` (PAUSADO). Fica assim por decisão do Joaquim (15/12/2026): a pasta é só leitura e o SQL roda só pelo SQL Editor. O CLI está logado na conta da Adega e não tem acesso a este projeto.
+- Cópia diária do banco de PRODUÇÃO (desde 16/12/2026): VPS-A 189.11.188.59, todo dia às 03:00, retenção de 30 dias, em `/var/backups/cc-bancos/nuvemdepapel-prod/`, cifrada com `age` (chave privada só no PC). Restauração testada em 17/12/2026 (4d): 80 tabelas e 7.916 linhas, 0 diferenças (auth 8 e storage 3.137 linhas contadas à parte). As cópias de 16/12 (`20261216-2006` e `-2013`, sem cifra) são as únicas de antes do zeramento de 17/12 e saem pela retenção por volta de 15/01/2027.
 
 **Links**
 

@@ -719,6 +719,94 @@ export async function salvarProduto(input: ProdutoInput): Promise<ResultadoAcao 
   return { ok: true, id: itemId ?? undefined, aviso: grade.aviso };
 }
 
+// ---- Excluir produto (17/12/2026) ----------------------------------------
+// So apaga cadastro errado que nunca foi usado. Qualquer historico bloqueia:
+// movimento de estoque (inclusive o estoque digitado no cadastro, porque o
+// ledger e imutavel - 0007 recusa DELETE ate no cascade), venda/pedido,
+// compra, orcamento, avaliacao, anuncio no marketplace, ou ser o principal de
+// uma grade com modelos. Com historico, o caminho e marcar Inativo.
+const HISTORICO_PRODUTO: { tabela: string; rotulo: string }[] = [
+  { tabela: "stock_movements", rotulo: "movimento(s) de estoque" },
+  { tabela: "order_items", rotulo: "item(ns) em venda ou pedido" },
+  { tabela: "purchase_order_items", rotulo: "item(ns) em compra" },
+  // 0050 recriou quote_requests sem item_id: os itens do orcamento ficam aqui.
+  { tabela: "quote_request_items", rotulo: "item(ns) em orçamento" },
+  { tabela: "product_reviews", rotulo: "avaliação(ões)" },
+  { tabela: "marketplace_listings", rotulo: "anúncio(s) no marketplace" },
+];
+
+export async function excluirProduto(input: { id: string }): Promise<ResultadoAcao> {
+  const gestor = await gestaoAtual();
+  if (!gestor) return { ok: false, erro: "Sem permissão para excluir produtos." };
+
+  const id = String(input?.id ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, erro: "Produto inválido." };
+
+  const admin = createAdminClient();
+  const { data: item } = await admin
+    .from("catalog_items")
+    .select("id, sku, name, grupo_pai, cor")
+    .eq("id", id)
+    .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
+    .maybeSingle();
+  if (!item) return { ok: false, erro: "Produto não encontrado." };
+
+  const motivos: string[] = [];
+  for (const h of HISTORICO_PRODUTO) {
+    const { count, error } = await admin
+      .from(h.tabela)
+      .select("item_id", { count: "exact", head: true })
+      .eq("item_id", id);
+    if (error) {
+      return { ok: false, erro: `Não consegui conferir o histórico (${h.tabela}). Nada foi apagado.` };
+    }
+    if ((count ?? 0) > 0) motivos.push(`${count} ${h.rotulo}`);
+  }
+
+  const { data: modelos, error: errModelos } = await admin
+    .from("catalog_items")
+    .select("sku")
+    .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
+    .eq("grupo_pai", item.sku)
+    .neq("id", id);
+  if (errModelos) return { ok: false, erro: "Não consegui conferir a grade. Nada foi apagado." };
+  if ((modelos ?? []).length > 0) {
+    motivos.push(`é o principal da grade de ${modelos!.map((m) => m.sku).join(", ")}`);
+  }
+
+  if (motivos.length > 0) {
+    return {
+      ok: false,
+      erro: `Não dá para excluir ${item.sku}: ${motivos.join("; ")}. Para tirar do site, marque Inativo e salve.`,
+    };
+  }
+
+  const { error } = await admin
+    .from("catalog_items")
+    .delete()
+    .eq("id", id)
+    .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID);
+  if (error) {
+    if (/STOCK_MOVEMENTS_IMUTAVEL/.test(error.message)) {
+      return { ok: false, erro: `Não dá para excluir ${item.sku}: tem movimento de estoque. Marque Inativo e salve.` };
+    }
+    if (error.code === "23503") {
+      return { ok: false, erro: `Não dá para excluir ${item.sku}: tem histórico vinculado. Marque Inativo e salve.` };
+    }
+    return { ok: false, erro: `Falha ao excluir: ${error.message}` };
+  }
+
+  // audit_log guarda so "depois": numa exclusao, o que interessa e o apagado.
+  await auditar(admin, gestor.id, "produto.removido", "catalog_items", id, {
+    removido: { sku: item.sku, nome: item.name, grupo_pai: item.grupo_pai, cor: item.cor },
+  });
+
+  revalidatePath("/configuracoes/cadastro");
+  revalidatePath("/produtos");
+  revalidatePath("/");
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------------------
 // Busca de GTIN externa (preparado, sem fonte ligada — decisão do dono,
 // 2026-11-09): o GTIN_DB local do form (CadastrosTelaUnica.tsx) so tem 2
