@@ -12,7 +12,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
-const BASE = "http://localhost:3000";
+const BASE = process.env.E2E_BASE || "http://localhost:3000";
 const { email: EMAIL_MASTER, password: SENHA_MASTER } = require("./_credenciais-e2e.cjs");
 const SENHA = "E2e#2026Test";
 const TENANT = "00000000-0000-0000-0000-000000000001";
@@ -181,6 +181,17 @@ let vendedorId = null;
     const frame = page.frameLocator('iframe[title="Mensagem"]');
     await frame.getByText("Corpo inbound E2E").waitFor({ timeout: 15000 });
     check("S7 leitor renderiza o corpo (iframe sandbox)", true);
+    const ifr = page.locator('iframe[title="Mensagem"]');
+    const sandbox = (await ifr.getAttribute("sandbox")) ?? "";
+    const srcdoc = (await ifr.getAttribute("srcdoc")) ?? "";
+    check(
+      "S7b iframe sem scripts e links em nova guia",
+      sandbox.includes("allow-popups") &&
+        !sandbox.includes("allow-scripts") &&
+        !sandbox.includes("allow-same-origin") &&
+        srcdoc.includes('<base target="_blank">'),
+      `sandbox="${sandbox}"`
+    );
 
     const lida = await aguardar(
       async () => {
@@ -203,7 +214,14 @@ let vendedorId = null;
     await fbResp.waitFor({ timeout: 15000 });
     const textoResp = (await fbResp.textContent()) ?? "";
     if (TEM_KEY) {
-      check("S9a resposta aceita (credencial presente)", textoResp === "Feito.", textoResp);
+      check(
+        "S9a resposta aceita com aviso ao lado do botão",
+        textoResp === "Resposta enviada para delivered@resend.dev.",
+        textoResp
+      );
+      const fechou = (await page.locator('textarea[aria-label="Texto da resposta"]').count()) === 0;
+      await page.getByText("Selecione uma mensagem para ler.").waitFor({ timeout: 6000 });
+      check("S9c caixa de resposta fecha e a tela volta para a lista", fechou);
     } else {
       check(
         "S9b resposta expõe erro sem credencial",
