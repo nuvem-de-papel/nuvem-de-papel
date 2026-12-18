@@ -44,7 +44,7 @@ Atualizada em 2026-12-16. Fonte: AGENTS.md (seção 1), REGISTRO-AMBIENTES do hu
 
 - Padrão: dados da empresa (`F:\connectioncyber-technology-hub\00 Central de Controle e Governança\00.05 Inventário de Projetos\DADOS-EMPRESA.md`).
 - Contato próprio do produto (vale mais): contato@nuvemdepapel.com.br (sem "s"; corrigido pelo Joaquim em 17/12/2026, antes estava registrado como contatos@, errado) | WhatsApp https://wa.me/5519993631145 (confirmado pelo Joaquim em 13/12/2026).
-- E-mail recebido no portal (/email): a Hostinger encaminha contato@ para um endereço @erkiiseb.resend.app (Resend Receiving), com cópia na caixa da Hostinger. MX do domínio continua na Hostinger. Situação: EM CONFIGURAÇÃO desde 17/12/2026 (falta webhook, RESEND_WEBHOOK_SECRET e o encaminhamento).
+- E-mail recebido no portal (/email): a Hostinger encaminha contato@ para contato@erkiiseb.resend.app (Resend Receiving), com cópia salva na caixa da Hostinger. MX do domínio continua na Hostinger. Webhook do Resend (conta satcyber006, id 83c3bada-e298-407a-bc75-5c11ddffc453) aponta para https://nuvemdepapel.com.br/api/webhooks/resend; a chave dele é a RESEND_WEBHOOK_SECRET da Vercel (Production). Situação: ATIVO desde 17/12/2026 (teste do Gmail recebido e respondido pelo portal).
 
 **Temporário**
 

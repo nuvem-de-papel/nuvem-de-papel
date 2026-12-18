@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import {
   baixarAnexo,
@@ -102,6 +102,18 @@ const BOTAO: React.CSSProperties = {
   cursor: "pointer",
 };
 
+// Corpo do e-mail num iframe sem scripts (sandbox sem allow-scripts). Os links
+// abrem em nova guia (allow-popups + <base target="_blank">), sem mandar o
+// endereço do portal como referrer.
+const CABECALHO_IFRAME = '<base target="_blank"><meta name="referrer" content="no-referrer">';
+
+function corpoComLinks(html: string): string {
+  if (/<head[^>]*>/i.test(html)) {
+    return html.replace(/<head[^>]*>/i, (tag) => tag + CABECALHO_IFRAME);
+  }
+  return CABECALHO_IFRAME + html;
+}
+
 function Feedback({ msg, ok }: { msg: string | null; ok: boolean }) {
   if (!msg) return null;
   return (
@@ -133,10 +145,25 @@ export function CaixaEmail({
   const [respondendo, setRespondendo] = useState(false);
   const [form, setForm] = useState({ destinatario: "", assunto: "", html: "" });
   const [fb, setFb] = useState<{ msg: string; ok: boolean } | null>(null);
+  // Retorno do envio, mostrado ao lado do botão (o fb do topo fica longe demais).
+  const [fbResposta, setFbResposta] = useState<{ msg: string; ok: boolean } | null>(null);
+  const [fbCompor, setFbCompor] = useState<{ msg: string; ok: boolean } | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const voltarLista = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (voltarLista.current) clearTimeout(voltarLista.current);
+    },
+    []
+  );
 
   const naoLidas = entrada.filter((m) => !m.read_at).length;
 
   function abrirEntrada(m: Mensagem) {
+    if (voltarLista.current) clearTimeout(voltarLista.current);
+    voltarLista.current = null;
+    setFbResposta(null);
     setSelEntrada(m);
     setRespondendo(false);
     setResposta("");
@@ -146,9 +173,47 @@ export function CaixaEmail({
     }
   }
 
-  async function acao(fn: () => Promise<ResultadoAcao>) {
-    const r = await fn();
-    setFb({ msg: r.ok ? "Feito." : r.erro, ok: r.ok });
+  async function enviarResposta(m: Mensagem) {
+    if (enviando) return;
+    setEnviando(true);
+    setFbResposta(null);
+    let r: ResultadoAcao;
+    try {
+      r = await responder({ originalId: m.id, html: resposta });
+    } catch {
+      r = { ok: false, erro: "Falha ao enviar. Tente de novo." };
+    }
+    setEnviando(false);
+    if (!r.ok) {
+      setFbResposta({ msg: r.erro, ok: false });
+      return;
+    }
+    setFbResposta({ msg: `Resposta enviada para ${m.from_email}.`, ok: true });
+    setResposta("");
+    setRespondendo(false);
+    voltarLista.current = setTimeout(() => {
+      voltarLista.current = null;
+      setSelEntrada(null);
+    }, 2000);
+  }
+
+  async function enviarComposicao() {
+    if (enviando) return;
+    setEnviando(true);
+    setFbCompor(null);
+    let r: ResultadoAcao;
+    try {
+      r = await enviarManual({
+        destinatario: form.destinatario,
+        assunto: form.assunto,
+        html: form.html,
+      });
+    } catch {
+      r = { ok: false, erro: "Falha ao enviar. Tente de novo." };
+    }
+    setEnviando(false);
+    setFbCompor({ msg: r.ok ? "Mensagem enviada." : r.erro, ok: r.ok });
+    if (r.ok) setForm({ destinatario: "", assunto: "", html: "" });
   }
 
   function abrirAnexo(m: Mensagem, a: Anexo) {
@@ -159,12 +224,15 @@ export function CaixaEmail({
     });
   }
 
-  const leitor = (m: Mensagem | null) => {
+  const leitor = (m: Mensagem | null, comRetorno = false) => {
     if (!m) {
       return (
-        <p style={{ color: "var(--ink-soft)", fontSize: 14 }}>
-          Selecione uma mensagem para ler.
-        </p>
+        <div>
+          {comRetorno ? <Feedback msg={fbResposta?.msg ?? null} ok={fbResposta?.ok ?? false} /> : null}
+          <p style={{ color: "var(--ink-soft)", fontSize: 14 }}>
+            Selecione uma mensagem para ler.
+          </p>
+        </div>
       );
     }
     return (
@@ -210,8 +278,8 @@ export function CaixaEmail({
         {m.html ? (
           <iframe
             title="Mensagem"
-            sandbox=""
-            srcDoc={m.html}
+            sandbox="allow-popups allow-popups-to-escape-sandbox"
+            srcDoc={corpoComLinks(m.html)}
             style={{
               width: "100%",
               height: 420,
@@ -239,12 +307,18 @@ export function CaixaEmail({
         {m.direction === "inbound" ? (
           <div style={{ marginTop: 12 }}>
             {!respondendo ? (
-              <button
-                onClick={() => setRespondendo(true)}
-                style={{ ...BOTAO, background: "var(--navy)" }}
-              >
-                Responder
-              </button>
+              <>
+                <button
+                  onClick={() => {
+                    setFbResposta(null);
+                    setRespondendo(true);
+                  }}
+                  style={{ ...BOTAO, background: "var(--navy)" }}
+                >
+                  Responder
+                </button>
+                <Feedback msg={fbResposta?.msg ?? null} ok={fbResposta?.ok ?? false} />
+              </>
             ) : (
               <div>
                 <textarea
@@ -253,14 +327,18 @@ export function CaixaEmail({
                   onChange={(e) => setResposta(e.target.value)}
                   rows={5}
                   placeholder="Escreva a resposta…"
+                  disabled={enviando}
                   style={{ ...INPUT, resize: "vertical", marginBottom: 8 }}
                 />
                 <button
-                  onClick={() => void acao(() => responder({ originalId: m.id, html: resposta }))}
-                  style={BOTAO}
+                  onClick={() => void enviarResposta(m)}
+                  disabled={enviando}
+                  aria-busy={enviando}
+                  style={{ ...BOTAO, opacity: enviando ? 0.6 : 1, cursor: enviando ? "wait" : "pointer" }}
                 >
-                  Enviar resposta
+                  {enviando ? "Enviando…" : "Enviar resposta"}
                 </button>
+                <Feedback msg={fbResposta?.msg ?? null} ok={fbResposta?.ok ?? false} />
               </div>
             )}
           </div>
@@ -373,6 +451,7 @@ export function CaixaEmail({
             onClick={() => {
               setAba(nome);
               setFb(null);
+              setFbCompor(null);
             }}
             style={{
               padding: "8px 18px",
@@ -413,7 +492,7 @@ export function CaixaEmail({
               boxShadow: "var(--shadow-card)",
             }}
           >
-            {leitor(selEntrada)}
+            {leitor(selEntrada, true)}
           </div>
         </div>
       ) : null}
@@ -482,21 +561,19 @@ export function CaixaEmail({
             />
           </label>
           <button
-            style={{ ...BOTAO, marginTop: 14 }}
-            onClick={() => {
-              void (async () => {
-                const r = await enviarManual({
-                  destinatario: form.destinatario,
-                  assunto: form.assunto,
-                  html: form.html,
-                });
-                setFb({ msg: r.ok ? "Mensagem enviada." : r.erro, ok: r.ok });
-                if (r.ok) setForm({ destinatario: "", assunto: "", html: "" });
-              })();
+            style={{
+              ...BOTAO,
+              marginTop: 14,
+              opacity: enviando ? 0.6 : 1,
+              cursor: enviando ? "wait" : "pointer",
             }}
+            disabled={enviando}
+            aria-busy={enviando}
+            onClick={() => void enviarComposicao()}
           >
-            Enviar
+            {enviando ? "Enviando…" : "Enviar"}
           </button>
+          <Feedback msg={fbCompor?.msg ?? null} ok={fbCompor?.ok ?? false} />
         </div>
       ) : null}
     </main>
