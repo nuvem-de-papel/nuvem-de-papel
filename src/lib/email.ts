@@ -7,6 +7,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
+import { nomeParaCaminho } from "@/lib/email-anexos";
 
 type ResultadoEnvio = { ok: boolean; motivo?: string; id?: string };
 
@@ -22,7 +23,18 @@ export type OpcoesEnvio = {
   // Usada quando o e-mail leva um link secreto (redefinir senha, 17/12/2026):
   // a equipe le a Caixa de e-mails e nao pode ver o link de outra pessoa.
   htmlTrilha?: string;
+  // Anexos enviados pela Caixa de e-mail (18/12/2026). Os limites ficam em
+  // src/lib/email-anexos.ts e são conferidos antes de chegar aqui.
+  anexos?: AnexoEnvio[];
 };
+
+export type AnexoEnvio = { filename: string; contentType: string | null; dados: Buffer };
+
+// Endereço da API da Resend. RESEND_API_URL só existe no teste local (E2E com
+// servidor falso em 127.0.0.1); em produção fica vazio e vale o padrão.
+function apiResend(): string {
+  return (process.env.RESEND_API_URL || "https://api.resend.com").replace(/\/+$/, "");
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REMETENTE_PADRAO = "Nuvem de Papel <contato@nuvemdepapel.com.br>";
@@ -127,9 +139,36 @@ export async function enviarEmail(
     return { ok: false, motivo, id: linha.id };
   };
 
+  // 1b) cópia dos anexos no bucket privado (a aba Enviados mostra e baixa).
+  // Best-effort, como no recebimento: se a cópia falhar o e-mail sai igual.
+  const anexos = opcoes.anexos ?? [];
+  if (anexos.length > 0) {
+    const guardados: {
+      filename: string;
+      content_type: string | null;
+      size: number;
+      storage_path?: string;
+    }[] = [];
+    for (const [i, a] of anexos.entries()) {
+      const caminho = `enviados/${linha.id}/${i + 1}-${nomeParaCaminho(a.filename)}`;
+      const up = await admin.storage.from("email-attachments").upload(caminho, a.dados, {
+        contentType: a.contentType || "application/octet-stream",
+        upsert: true,
+      });
+      if (up.error) console.error("[email] cópia do anexo falhou:", up.error.message);
+      guardados.push({
+        filename: a.filename,
+        content_type: a.contentType,
+        size: a.dados.length,
+        ...(up.error ? {} : { storage_path: caminho }),
+      });
+    }
+    await admin.from("email_messages").update({ attachments: guardados }).eq("id", linha.id);
+  }
+
   // 2) envio na API do Resend (Idempotency-Key = id da fila local)
   try {
-    const resp = await fetch("https://api.resend.com/emails", {
+    const resp = await fetch(`${apiResend()}/emails`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
@@ -142,8 +181,16 @@ export async function enviarEmail(
         subject: assunto,
         html,
         ...(opcoes.replyTo ? { reply_to: [opcoes.replyTo] } : {}),
+        ...(anexos.length > 0
+          ? {
+              attachments: anexos.map((a) => ({
+                filename: a.filename,
+                content: a.dados.toString("base64"),
+              })),
+            }
+          : {}),
       }),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(anexos.length > 0 ? 30000 : 15000),
     });
     const corpo = (await resp.json().catch(() => null)) as {
       id?: string;
