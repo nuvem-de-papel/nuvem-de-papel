@@ -2,6 +2,9 @@
  * (A) /login tem o link "Esqueci minha senha" que abre /login/esqueci
  * (B) pedir link: e-mail sem conta e e-mail com conta dao a MESMA resposta;
  *     e-mail invalido e recusado
+ * (B4-B6, 18/12/2026 - M1) conta do Auth sem vinculo com a loja (sem
+ *     profiles nem customers) recebe a mesma mensagem, mas o link NAO e
+ *     gerado (recovery_sent_at fica vazio); o cliente da loja recebe
  * (C) trilha: se a Resend estiver ligada no .env.local, a copia gravada em
  *     email_messages NAO tem o link; 2o pedido em 2 min nao gera outra linha
  * (D) link valido (token_hash do generateLink) abre /login/nova-senha;
@@ -33,6 +36,8 @@ const BASE = process.argv[2] || "http://localhost:3000";
 const EPOCH = Date.now();
 const EMAIL = `senha.e2e.${EPOCH}@teste.local`;
 const EMAIL_SEM_CONTA = `senha.semconta.${EPOCH}@teste.local`;
+const EMAIL_ORFA = `senha_orfa.${EPOCH}@teste.local`; // _ testa o escape do ilike
+const TENANT = "00000000-0000-0000-0000-000000000001";
 const SENHA_ANTIGA = `Antiga-${EPOCH}-x`;
 const SENHA_NOVA = `Nova-${EPOCH}-y`;
 const ASSUNTO = "Redefinir sua senha da Nuvem de Papel";
@@ -69,6 +74,12 @@ async function consegueEntrar(email, senha) {
 }
 
 let userId = null;
+let orfaId = null;
+
+async function linkFoiGerado(id) {
+  const { data } = await db.auth.admin.getUserById(id);
+  return Boolean(data?.user?.recovery_sent_at);
+}
 
 (async () => {
   const browser = await chromium.launch({ channel: "msedge", headless: true });
@@ -80,6 +91,12 @@ let userId = null;
     });
     if (erroCriar) throw new Error(`createUser: ${erroCriar.message}`);
     userId = criado.user.id;
+    // cliente da loja (como o cadastro do checkout faz)
+    const { error: erroCli } = await db.from("customers").insert({ tenant_id: TENANT, name: "Senha E2E", email: EMAIL, auth_user_id: userId });
+    if (erroCli) throw new Error(`customers: ${erroCli.message}`);
+    const { data: orfa, error: erroOrfa } = await db.auth.admin.createUser({ email: EMAIL_ORFA, password: SENHA_ANTIGA, email_confirm: true });
+    if (erroOrfa) throw new Error(`createUser orfa: ${erroOrfa.message}`);
+    orfaId = orfa.user.id;
 
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 } });
     const page = await ctx.newPage();
@@ -97,6 +114,10 @@ let userId = null;
     const comConta = await pedirLink(page, EMAIL);
     check("B1 e-mail sem conta recebe a mensagem padrao", semConta.startsWith("Se este e-mail tiver conta"), semConta.slice(0, 40));
     check("B2 e-mail com conta recebe a MESMA mensagem", comConta === semConta);
+    const orfaMsg = await pedirLink(page, EMAIL_ORFA);
+    check("B4 conta sem vinculo com a loja recebe a MESMA mensagem", orfaMsg === semConta);
+    check("B5 conta sem vinculo com a loja NAO gera link", !(await linkFoiGerado(orfaId)));
+    check("B6 cliente da loja gera link", await linkFoiGerado(userId));
     await page.goto(BASE + "/login/esqueci", { waitUntil: "load" });
     await page.fill("#email-esqueci", "x@y");
     await page.getByRole("button", { name: "Enviar link" }).click();
@@ -162,7 +183,8 @@ let userId = null;
   } finally {
     await browser.close();
     if (userId) await db.auth.admin.deleteUser(userId).catch(() => {});
-    await db.from("customers").delete().in("email", [EMAIL, EMAIL_SEM_CONTA]).then(() => {}, () => {});
+    if (orfaId) await db.auth.admin.deleteUser(orfaId).catch(() => {});
+    await db.from("customers").delete().in("email", [EMAIL, EMAIL_SEM_CONTA, EMAIL_ORFA]).then(() => {}, () => {});
     await db.from("email_messages").delete().eq("subject", ASSUNTO).contains("to_emails", [EMAIL]).then(() => {}, () => {});
     const falhas = resultados.filter((r) => !r.ok).length;
     console.log(`\nsenha: ${resultados.length - falhas}/${resultados.length} PASS`);
