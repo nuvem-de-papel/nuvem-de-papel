@@ -28,6 +28,7 @@ const SKU_PASTEL = `SKU-E2E-PASTEL-${Date.now()}`;
 const DUN14_OK = "17891027354944"; // DV do DUN-14 confere
 const DUN14_RUIM = "17891027354945"; // DV final errado
 const GTIN_INNER_OK = "7891027019150"; // EAN-13 da embalagem (DV confere)
+const GTIN_REPETIDO = "7891027354947"; // EAN-13 valido, semeado no pastel (P3b)
 
 function lerEnv() {
   const env = {};
@@ -93,13 +94,22 @@ async function main() {
   // seed do "pastel": apaga sobras de crash e semeia sempre (varredura por SKU
   // prefixo, a mesma logica do `antes` la em cima)
   await admin.from("catalog_items").delete().like("sku", "SKU-E2E-PASTEL-%");
-  const { error: ePastel } = await admin.from("catalog_items").insert({
-    tenant_id: TENANT,
-    sku: SKU_PASTEL,
-    name: "Pastel de feira E2E (busca por nome)",
-    active: true,
-  });
+  const { data: pastel, error: ePastel } = await admin
+    .from("catalog_items")
+    .insert({
+      tenant_id: TENANT,
+      sku: SKU_PASTEL,
+      name: "Pastel de feira E2E (busca por nome)",
+      active: true,
+    })
+    .select("id")
+    .single();
   if (ePastel) throw new Error("seed pastel: " + ePastel.message);
+  // P3b: o pastel fica dono do GTIN_REPETIDO (sai junto no cascade da limpeza)
+  const { error: eGtinPastel } = await admin
+    .from("item_fiscal_data")
+    .upsert({ item_id: pastel.id, gtin: GTIN_REPETIDO });
+  if (eGtinPastel) throw new Error("seed GTIN do pastel: " + eGtinPastel.message);
 
   const browser = await chromium.launch({ channel: "msedge", headless: true });
   try {
@@ -231,6 +241,22 @@ async function main() {
       feedDun.includes("GTIN master inválido") && !itemRuim,
       feedDun.trim()
     );
+
+    // P3b (18/12/2026): produto NOVO com GTIN que ja e de outro produto e
+    // recusado ANTES de gravar - antes o catalog_items ficava criado pela metade
+    // (sem fiscal, preco nem estoque). fill() nao dispara o blur do GTIN.
+    const gtinOriginal = await page.inputValue("#ct-prod-gtin");
+    await page.fill("#ct-prod-gtin-master", DUN14_OK);
+    await page.fill("#ct-prod-gtin", GTIN_REPETIDO);
+    await page.getByRole("button", { name: "Salvar" }).click();
+    const feedGtin = await esperarFeed(page, "GTIN já está cadastrado");
+    const { data: itemMeio } = await admin.from("catalog_items").select("id").eq("sku", SKU_PROD).maybeSingle();
+    check(
+      "P3b GTIN repetido recusado sem deixar produto pela metade",
+      feedGtin.includes("GTIN já está cadastrado") && !itemMeio,
+      `${feedGtin.trim()} | item gravado=${!!itemMeio}`
+    );
+    await page.fill("#ct-prod-gtin", gtinOriginal);
 
     // preenche tudo (campos novos que agora gravam) e salva
     await page.fill("#ct-prod-custo", "R$ 12,50");

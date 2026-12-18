@@ -523,6 +523,31 @@ export async function salvarProduto(input: ProdutoInput): Promise<ResultadoAcao 
   if (!grade.ok) return grade;
   grupoPai = grade.grupoPai;
 
+  // 18/12/2026: tudo que pode ser recusado por regra e conferido ANTES da
+  // primeira gravacao. Antes, GTIN repetido ou estoque invalido so apareciam
+  // depois de catalog_items ja gravado, e o produto ficava pela metade.
+  // 0044: saldo por local - so os locais com valor preenchido (campo vazio =
+  // nao mexe no saldo que ja estava la).
+  const linhasEstoque: { location_id: string; stock_on_hand: number }[] = [];
+  for (const [locationId, valor] of Object.entries(input.estoquePorLocal ?? {})) {
+    if (String(valor ?? "").trim() === "") continue;
+    if (!/^[0-9a-f-]{36}$/i.test(locationId)) continue;
+    const qtd = cf(valor, 0, 9999999);
+    if (qtd === null) return { ok: false, erro: "Estoque por local invalido (use um numero de 0 a 9.999.999)." };
+    linhasEstoque.push({ location_id: locationId, stock_on_hand: Math.floor(qtd) });
+  }
+
+  // 0013: item_fiscal_data_gtin_key - o mesmo GTIN nao pode estar em 2 produtos.
+  if (gtin) {
+    let qGtin = admin.from("item_fiscal_data").select("item_id").eq("gtin", gtin).limit(1);
+    if (itemId) qGtin = qGtin.neq("item_id", itemId);
+    const { data: gtinEmUso, error: errGtin } = await qGtin;
+    if (errGtin) return { ok: false, erro: `Não consegui conferir o GTIN: ${errGtin.message}` };
+    if (gtinEmUso && gtinEmUso.length > 0) {
+      return { ok: false, erro: "Este GTIN já está cadastrado em outro produto." };
+    }
+  }
+
   if (itemId) {
     const { error } = await admin
       .from("catalog_items")
@@ -579,6 +604,22 @@ export async function salvarProduto(input: ProdutoInput): Promise<ResultadoAcao 
     itemId = data.id;
   }
 
+  // 18/12/2026: produto NOVO que falha numa etapa seguinte e apagado (as
+  // tabelas filhas caem por on delete cascade), em vez de ficar pela metade
+  // no catalogo. O saldo por local e gravado por ultimo de proposito: ele gera
+  // movimento no ledger (0062), que e imutavel e impediria o desfazer.
+  // Produto que ja existia nao e apagado: a falha so devolve o erro.
+  // Transacao de verdade (tudo ou nada) exigiria uma funcao no banco (RPC).
+  const falhar = async (erro: string): Promise<ResultadoAcao & { id?: string }> => {
+    if (eraNovo && itemId) {
+      const { error: errDesfazer } = await admin.from("catalog_items").delete().eq("id", itemId);
+      if (errDesfazer) {
+        return { ok: false, erro: `${erro} (o produto ficou criado pela metade: ${errDesfazer.message})` };
+      }
+    }
+    return { ok: false, erro };
+  };
+
   const { error: errFiscal } = await admin.from("item_fiscal_data").upsert({
     item_id: itemId,
     gtin: gtin || null,
@@ -600,10 +641,11 @@ export async function salvarProduto(input: ProdutoInput): Promise<ResultadoAcao 
     gtin_tributavel: gtinTrib || null,
   });
   if (errFiscal) {
+    // corrida: outro cadastro gravou o mesmo GTIN entre a conferencia e aqui
     if (/duplicate/i.test(errFiscal.message)) {
-      return { ok: false, erro: "Este GTIN já está cadastrado em outro produto." };
+      return falhar("Este GTIN já está cadastrado em outro produto.");
     }
-    return { ok: false, erro: `Falha nos dados fiscais: ${errFiscal.message}` };
+    return falhar(`Falha nos dados fiscais: ${errFiscal.message}`);
   }
 
   // Bloco 2 (0031): ficha do fornecedor + embalagem. So grava se veio alguma
@@ -650,7 +692,7 @@ export async function salvarProduto(input: ProdutoInput): Promise<ResultadoAcao 
     const errFich = fornExistente
       ? (await admin.from("item_supplier_data").update(fichaForn).eq("id", fornExistente.id)).error
       : (await admin.from("item_supplier_data").insert(fichaForn)).error;
-    if (errFich) return { ok: false, erro: `Falha na ficha do fornecedor: ${errFich.message}` };
+    if (errFich) return falhar(`Falha na ficha do fornecedor: ${errFich.message}`);
   }
 
   // 0033: `preco_custo` e o que o operador digita; `cost_price` virou o CUSTO
@@ -661,46 +703,35 @@ export async function salvarProduto(input: ProdutoInput): Promise<ResultadoAcao 
     margin_percent: margem,
     min_stock: Math.floor(minStock),
   });
-  if (errCom) return { ok: false, erro: `Falha nos dados comerciais: ${errCom.message}` };
-
-  // 0044: saldo por local (loja/deposito/cd) — cadastro manual, upsert por
-  // (item_id, location_id). So grava os locais com valor preenchido (campo
-  // vazio = nao mexe no saldo que ja estava la).
-  const entradasEstoque = Object.entries(input.estoquePorLocal ?? {}).filter(
-    ([, v]) => String(v ?? "").trim() !== ""
-  );
-  if (entradasEstoque.length > 0) {
-    const linhasEstoque: { item_id: string; location_id: string; stock_on_hand: number }[] = [];
-    for (const [locationId, valor] of entradasEstoque) {
-      if (!/^[0-9a-f-]{36}$/i.test(locationId)) continue;
-      const qtd = cf(valor, 0, 9999999);
-      if (qtd === null) return { ok: false, erro: "Estoque por local invalido (use um numero de 0 a 9.999.999)." };
-      linhasEstoque.push({ item_id: itemId as string, location_id: locationId, stock_on_hand: Math.floor(qtd) });
-    }
-    if (linhasEstoque.length > 0) {
-      const { error: errEstoqueLocal } = await admin
-        .from("item_stock_by_location")
-        .upsert(linhasEstoque, { onConflict: "item_id,location_id" });
-      if (errEstoqueLocal) {
-        // 0062: o saldo por local vira 'ajuste' no estoque geral; o banco recusa
-        // baixar abaixo do que esta reservado em pedido do site ainda nao pago.
-        if (errEstoqueLocal.message.includes("ESTOQUE_INSUFICIENTE")) {
-          return {
-            ok: false,
-            erro:
-              "Nao da para baixar tanto o estoque: ha unidades reservadas em pedido do site ainda nao pago. Espere o pagamento ou cancele o pedido.",
-          };
-        }
-        return { ok: false, erro: `Falha no estoque por local: ${errEstoqueLocal.message}` };
-      }
-    }
-  }
+  if (errCom) return falhar(`Falha nos dados comerciais: ${errCom.message}`);
 
   const errCustoMedio = await acompanharCustoMedio(admin, itemId as string, custo);
-  if (errCustoMedio) return { ok: false, erro: errCustoMedio };
+  if (errCustoMedio) return falhar(errCustoMedio);
 
   const errPreco = await gravarPrecoVarejo(admin, itemId as string, venda);
-  if (errPreco) return { ok: false, erro: errPreco };
+  if (errPreco) return falhar(errPreco);
+
+  // 0044: saldo por local (loja/deposito/cd), upsert por (item_id, location_id).
+  // Por ultimo (ver `falhar`). Se o upsert falha, o trigger do ledger volta
+  // junto, entao o desfazer do produto novo ainda funciona.
+  if (linhasEstoque.length > 0) {
+    const { error: errEstoqueLocal } = await admin
+      .from("item_stock_by_location")
+      .upsert(
+        linhasEstoque.map((l) => ({ ...l, item_id: itemId as string })),
+        { onConflict: "item_id,location_id" }
+      );
+    if (errEstoqueLocal) {
+      // 0062: o saldo por local vira 'ajuste' no estoque geral; o banco recusa
+      // baixar abaixo do que esta reservado em pedido do site ainda nao pago.
+      if (errEstoqueLocal.message.includes("ESTOQUE_INSUFICIENTE")) {
+        return falhar(
+          "Nao da para baixar tanto o estoque: ha unidades reservadas em pedido do site ainda nao pago. Espere o pagamento ou cancele o pedido."
+        );
+      }
+      return falhar(`Falha no estoque por local: ${errEstoqueLocal.message}`);
+    }
+  }
 
   await auditar(admin, gestor.id, eraNovo ? "produto.criado" : "produto.atualizado", "catalog_items", itemId, {
     sku,
