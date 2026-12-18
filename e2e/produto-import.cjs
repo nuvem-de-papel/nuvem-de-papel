@@ -175,10 +175,75 @@ check("pagina sem dados nao explode (campos null)", quebrado.nome === null && qu
 check("codigo vem da URL como fallback", quebrado.codigo === "999999", `veio=${quebrado.codigo}`);
 check("peso unitario null quando sem embalagem", quebrado.pesoUnitarioKg === null);
 
-// --- limpeza ---------------------------------------------------------------------
-fs.rmSync(tmp, { recursive: true, force: true });
+// --- SSRF: redirect conferido salto a salto (18/12/2026) -------------------------
+// fetch falso (sem rede) e IPs literais (sem DNS): o guard roda de verdade.
+async function testesRedirect() {
+  const { buscarSeguindoRedirectsSeguros, urlSeguraParaBusca, MAX_REDIRECTS } = mod;
+  const fetchOriginal = global.fetch;
+  const chamadas = [];
+  function fetchFalso(mapa) {
+    return async (url, init) => {
+      chamadas.push({ url, redirect: init && init.redirect });
+      const r = mapa[url];
+      if (!r) return new Response("nao mapeado", { status: 404 });
+      return new Response(r.body || "", { status: r.status, headers: r.location ? { location: r.location } : {} });
+    };
+  }
+  const init = { headers: {}, timeoutMs: 5000 };
+  try {
+    // 1) redirect para o metadata da nuvem: bloqueia e NAO busca o destino
+    chamadas.length = 0;
+    global.fetch = fetchFalso({ "https://8.8.8.8/p": { status: 302, location: "https://169.254.169.254/latest/meta-data" } });
+    let r = await buscarSeguindoRedirectsSeguros("https://8.8.8.8/p", urlSeguraParaBusca, init);
+    check("redirect para 169.254.169.254 e bloqueado", r.ok === false && /não permitido/.test(r.erro), `erro=${r.erro}`);
+    check("destino interno nao chega a ser buscado", chamadas.length === 1 && chamadas[0].redirect === "manual",
+      `chamadas=${JSON.stringify(chamadas)}`);
 
-const total = resultados.length;
-const falhas = resultados.filter((r) => !r.ok).length;
-console.log(`\n${total} asserts, ${falhas} falhas`);
-process.exit(falhas === 0 ? 0 : 1);
+    // 2) redirect para loopback
+    global.fetch = fetchFalso({ "https://8.8.8.8/a": { status: 301, location: "https://127.0.0.1/admin" } });
+    r = await buscarSeguindoRedirectsSeguros("https://8.8.8.8/a", urlSeguraParaBusca, init);
+    check("redirect para 127.0.0.1 e bloqueado", r.ok === false);
+
+    // 3) redirect para http (sem TLS) tambem cai
+    global.fetch = fetchFalso({ "https://8.8.8.8/h": { status: 302, location: "http://8.8.8.8/x" } });
+    r = await buscarSeguindoRedirectsSeguros("https://8.8.8.8/h", urlSeguraParaBusca, init);
+    check("redirect para http:// e bloqueado", r.ok === false);
+
+    // 4) redirect relativo para destino publico: segue e devolve a pagina
+    global.fetch = fetchFalso({
+      "https://8.8.8.8/velho": { status: 301, location: "/novo" },
+      "https://8.8.8.8/novo": { status: 200, body: "<html>ok</html>" },
+    });
+    r = await buscarSeguindoRedirectsSeguros("https://8.8.8.8/velho", urlSeguraParaBusca, init);
+    check("redirect relativo publico e seguido", r.ok === true && r.urlFinal === "https://8.8.8.8/novo" && r.resp.status === 200,
+      `veio=${JSON.stringify(r.ok ? r.urlFinal : r.erro)}`);
+
+    // 5) laco infinito de redirect: para no limite
+    global.fetch = fetchFalso({ "https://8.8.8.8/loop": { status: 302, location: "https://8.8.8.8/loop" } });
+    chamadas.length = 0;
+    r = await buscarSeguindoRedirectsSeguros("https://8.8.8.8/loop", urlSeguraParaBusca, init);
+    check("laco de redirect para no limite", r.ok === false && chamadas.length === MAX_REDIRECTS + 1,
+      `chamadas=${chamadas.length}`);
+
+    // 6) primeiro link interno: nem busca
+    chamadas.length = 0;
+    r = await buscarSeguindoRedirectsSeguros("https://10.0.0.5/", urlSeguraParaBusca, init);
+    check("link inicial interno e bloqueado sem fetch", r.ok === false && chamadas.length === 0);
+  } finally {
+    global.fetch = fetchOriginal;
+  }
+}
+
+testesRedirect().then(() => {
+  // --- limpeza -------------------------------------------------------------------
+  fs.rmSync(tmp, { recursive: true, force: true });
+
+  const total = resultados.length;
+  const falhas = resultados.filter((r) => !r.ok).length;
+  console.log(`\n${total} asserts, ${falhas} falhas`);
+  process.exit(falhas === 0 ? 0 : 1);
+}).catch((e) => {
+  console.error("Erro nos testes de redirect:", e);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  process.exit(1);
+});

@@ -11,7 +11,9 @@
 //
 // Seguranca (SSRF): como agora aceitamos QUALQUER https, urlSeguraParaBusca()
 // resolve o host e bloqueia IP privado/loopback/link-local antes de buscar -
-// nao da pra apontar pro metadata da nuvem nem pra rede interna. Nao protege
+// nao da pra apontar pro metadata da nuvem nem pra rede interna. Redirects
+// (301/302...) sao seguidos a mao e cada salto passa pelo mesmo guard
+// (buscarSeguindoRedirectsSeguros, 18/12/2026). Nao protege
 // 100% contra DNS rebinding (o IP poderia mudar entre o check e o fetch) -
 // risco aceitavel aqui porque a action exige login de gestor (gestaoAtual())
 // nunca e publica.
@@ -343,21 +345,28 @@ export async function importarProdutoReval(
     return { ok: false, erro: "Link inválido: cole um endereço do Reval (https://...reval.net/...)." };
   }
 
-  let resp: Response;
-  try {
-    resp = await fetch(url.trim(), {
+  // cada salto de redirect tambem precisa ser do Reval e nao apontar pra
+  // rede interna (ver buscarSeguindoRedirectsSeguros)
+  const busca = await buscarSeguindoRedirectsSeguros(
+    url.trim(),
+    async (u) => {
+      if (!ehLinkReval(u)) return { ok: false, erro: "Destino fora do Reval." };
+      return urlSeguraParaBusca(u);
+    },
+    {
       headers: {
         // UA de browser - site deles bloqueia UA de bot/undici
         "User-Agent": UA_NAVEGADOR,
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "pt-BR,pt;q=0.9",
       },
-      redirect: "follow",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch {
-    return { ok: false, erro: "Não consegui acessar o link do Reval (rede ou site fora do ar)." };
+      timeoutMs: TIMEOUT_MS,
+    }
+  );
+  if (!busca.ok) {
+    return { ok: false, erro: busca.erro };
   }
+  const resp = busca.resp;
 
   if (!resp.ok) {
     return { ok: false, erro: `O site do Reval respondeu ${resp.status} para este link.` };
@@ -435,6 +444,56 @@ export async function urlSeguraParaBusca(
     return { ok: false, erro: "Esse endereço aponta pra rede interna — não permitido." };
   }
   return { ok: true };
+}
+
+// ----------------------------------------- redirecionamento seguro --------
+// 18/12/2026: antes o fetch usava redirect: "follow" - o host do 1o link era
+// conferido, mas um 301/302 podia levar pra 169.254.169.254, localhost ou
+// rede interna sem checagem nenhuma (brecha de SSRF). Agora o redirect e
+// manual: cada salto (Location) passa pelo mesmo `validar` do link original,
+// com limite de saltos. `validar` recebe a URL absoluta do salto.
+export const MAX_REDIRECTS = 5;
+
+export async function buscarSeguindoRedirectsSeguros(
+  urlInicial: string,
+  validar: (url: string) => Promise<{ ok: true } | { ok: false; erro: string }>,
+  init: { headers: Record<string, string>; timeoutMs: number }
+): Promise<{ ok: true; resp: Response; urlFinal: string } | { ok: false; erro: string }> {
+  let atual = urlInicial;
+  // um unico prazo pra cadeia toda (e nao 12 s por salto)
+  const signal = AbortSignal.timeout(init.timeoutMs);
+  for (let salto = 0; salto <= MAX_REDIRECTS; salto++) {
+    const check = await validar(atual);
+    if (!check.ok) {
+      return {
+        ok: false,
+        erro: salto === 0 ? check.erro : `O link redireciona para um endereço não permitido. ${check.erro}`,
+      };
+    }
+    let resp: Response;
+    try {
+      resp = await fetch(atual, { headers: init.headers, redirect: "manual", signal });
+    } catch {
+      return { ok: false, erro: "Não consegui acessar esse link (rede ou site fora do ar)." };
+    }
+    if (resp.status < 300 || resp.status >= 400) {
+      return { ok: true, resp, urlFinal: atual };
+    }
+    const location = resp.headers.get("location");
+    if (!location) return { ok: true, resp, urlFinal: atual }; // 3xx sem destino: devolve como esta
+    try {
+      atual = new URL(location, atual).toString();
+    } catch {
+      return { ok: false, erro: "O link redireciona para um endereço inválido." };
+    }
+    // descarta o corpo do 3xx antes do proximo salto
+    try {
+      await resp.body?.cancel();
+    } catch {
+      // ignora: so liberando a conexao
+    }
+  }
+  return { ok: false, erro: `O link redireciona mais de ${MAX_REDIRECTS} vezes — não permitido.` };
 }
 
 // ------------------------------------------------- parser generico --------
@@ -572,23 +631,17 @@ export async function importarProdutoPorLink(
   url: string
 ): Promise<{ ok: true; produto: ProdutoFornecedor; fonte: string } | { ok: false; erro: string }> {
   const trimmed = url.trim();
-  const seguranca = await urlSeguraParaBusca(trimmed);
-  if (!seguranca.ok) return { ok: false, erro: seguranca.erro };
-
-  let resp: Response;
-  try {
-    resp = await fetch(trimmed, {
-      headers: {
-        "User-Agent": UA_NAVEGADOR,
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "pt-BR,pt;q=0.9",
-      },
-      redirect: "follow",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch {
-    return { ok: false, erro: "Não consegui acessar esse link (rede ou site fora do ar)." };
-  }
+  // o 1o salto e cada redirect passam pelo mesmo guard de SSRF
+  const busca = await buscarSeguindoRedirectsSeguros(trimmed, urlSeguraParaBusca, {
+    headers: {
+      "User-Agent": UA_NAVEGADOR,
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "pt-BR,pt;q=0.9",
+    },
+    timeoutMs: TIMEOUT_MS,
+  });
+  if (!busca.ok) return { ok: false, erro: busca.erro };
+  const resp = busca.resp;
   if (!resp.ok) {
     return { ok: false, erro: `O site respondeu ${resp.status} para este link.` };
   }
