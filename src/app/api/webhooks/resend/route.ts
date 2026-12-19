@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
+import { apiResend } from "@/lib/email";
 
 // Webhook Resend (F6.5): status do outbound (sent/delivered/opened/clicked/
 // bounced/complained) + inbound da caixa (email.received). Fail-closed sem
@@ -127,7 +128,7 @@ async function processarRecebido(
 ): Promise<{ status: number; corpo: Record<string, unknown> }> {
   const auth = { Authorization: `Bearer ${process.env.RESEND_API_KEY}` };
 
-  const resp = await fetch(`https://api.resend.com/emails/receiving/${emailId}`, {
+  const resp = await fetch(`${apiResend()}/emails/receiving/${emailId}`, {
     headers: auth,
     signal: AbortSignal.timeout(15000),
   });
@@ -150,7 +151,7 @@ async function processarRecebido(
   if (Array.isArray(email.attachments) && email.attachments.length > 0) {
     try {
       const listaResp = await fetch(
-        `https://api.resend.com/emails/receiving/${emailId}/attachments`,
+        `${apiResend()}/emails/receiving/${emailId}/attachments`,
         { headers: auth, signal: AbortSignal.timeout(15000) }
       );
       if (listaResp.ok) {
