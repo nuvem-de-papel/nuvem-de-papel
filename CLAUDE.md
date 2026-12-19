@@ -52,4 +52,16 @@ Atualizada em 2026-12-16. Fonte: AGENTS.md (seção 1), REGISTRO-AMBIENTES do hu
 
 **Regra:** banco, site ou conta que não estiver nesta ficha é "ficha do projeto ausente": perguntar ao Joaquim, nunca adivinhar.
 
+## Referência do espelho M56
+
+- Esta loja é a referência do espelho M56 no projeto `connectioncyber-staging` (`F:\newproject\connectioncyber\connectioncyber-staging`).
+- Toda mudança aqui depois será sincronizada para lá (SYNC-NDP-NN). O marco fica em `docs/m56/NDP-BASE.md` daquele projeto, que lê o `origin/staging` desta loja.
+- Migration nova: registrar na tabela abaixo, com número e descrição, no mesmo commit.
+
+| Nº | Arquivo | Descrição |
+|---|---|---|
+| 0062 | `estoque_baixa_automatica` | baixa automática de estoque na venda |
+| 0063 | `view_estoque_security_invoker` | view de estoque com security_invoker |
+| 0064 | `email_cliente` | cliente de e-mail: contas Gmail/Outlook, acesso por conta, pastas e regras |
+
 @AGENTS.md

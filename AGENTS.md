@@ -123,3 +123,15 @@ Ordem obrigatória antes de commit ou PR:
   - a atualização de `docs/mapa-estrutural.html`, quando a mudança cria ou altera rota, módulo, tabela, cron, papel ou integração.
 - Não usar `--no-verify` nem pular hooks sem autorização explícita.
 - Não incluir arquivos do item 4.
+
+## 7. Referência do espelho M56
+
+- Esta loja é a referência do espelho M56 no projeto `connectioncyber-staging` (`F:\newproject\connectioncyber\connectioncyber-staging`).
+- Toda mudança aqui depois será sincronizada para lá (SYNC-NDP-NN). O marco fica em `docs/m56/NDP-BASE.md` daquele projeto, que lê o `origin/staging` desta loja.
+- Migration nova: registrar na tabela abaixo, com número e descrição, no mesmo commit.
+
+| Nº | Arquivo | Descrição |
+|---|---|---|
+| 0062 | `estoque_baixa_automatica` | baixa automática de estoque na venda |
+| 0063 | `view_estoque_security_invoker` | view de estoque com security_invoker |
+| 0064 | `email_cliente` | cliente de e-mail: contas Gmail/Outlook, acesso por conta, pastas e regras |
