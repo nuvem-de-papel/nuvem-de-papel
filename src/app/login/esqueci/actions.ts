@@ -22,8 +22,11 @@ const INTERVALO_MS = 2 * 60 * 1000;
 
 export type RespostaEsqueci = { ok: boolean; mensagem: string };
 
+// 19/12/2026: texto mais claro, decisao do Joaquim (opcao 1). A tela continua
+// sem dizer se o e-mail e cliente (OWASP/LGPD); quem nao recebe o link ve os
+// botoes "Criar minha conta" e "Falar no WhatsApp" (SenhaForms.tsx).
 const MENSAGEM_PADRAO =
-  "Se este e-mail tiver conta na Nuvem de Papel, enviamos um link para criar uma nova senha. " +
+  "Se este e-mail tiver conta na Nuvem de Papel, o link para criar uma nova senha chega em até 5 minutos. " +
   "Confira a caixa de entrada e o spam. O link vale por 1 hora.";
 
 function baseDoSite(): string {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { cadastrarBasicoParaCompra, entrarParaCompra } from "@/app/checkout/cadastro-actions";
+import { cadastrarBasicoParaCompra, entrarParaCompra, type OrigemCadastro } from "@/app/checkout/cadastro-actions";
 import { useCart } from "@/components/carrinho/CartProvider";
 import { SelosConfianca } from "@/components/loja/SelosConfianca";
 
@@ -13,8 +13,11 @@ function brl(v: number) {
  * Form de cadastro básico para compra (visitante vira cliente).
  * Aparece no /checkout quando não há sessão ativa. O modo "entrar" existe
  * porque o /login é da equipe e recusa cliente sem profile.
+ * origem "conta" (19/12/2026): /conta/criar, sem compra - sem a coluna do
+ * carrinho e volta para /conta.
  */
-export function CadastroBasicoForm() {
+export function CadastroBasicoForm({ origem = "compra" }: { origem?: OrigemCadastro } = {}) {
+  const semCompra = origem === "conta";
   const { itens, totalValor } = useCart();
   const [modo, setModo] = useState<"criar" | "entrar">("criar");
   const [nome, setNome] = useState("");
@@ -31,8 +34,8 @@ export function CadastroBasicoForm() {
     startTransition(async () => {
       const resultado =
         modo === "entrar"
-          ? await entrarParaCompra({ email, senha })
-          : await cadastrarBasicoParaCompra({ nome, email, telefone, senha });
+          ? await entrarParaCompra({ email, senha, origem })
+          : await cadastrarBasicoParaCompra({ nome, email, telefone, senha, origem });
       if (!resultado.ok) {
         if (resultado.jaCadastrado) {
           setModo("entrar");
@@ -76,12 +79,15 @@ export function CadastroBasicoForm() {
   };
 
   return (
-    <main style={{ maxWidth: 1080, margin: "0 auto", padding: "48px 32px 72px" }}>
+    <main style={{ maxWidth: semCompra ? 640 : 1080, margin: "0 auto", padding: "48px 32px 72px" }}>
       <h1 className="display" style={{ fontSize: 30, marginBottom: 18 }}>
-        Finalize sua compra
+        {semCompra ? (entrando ? "Entrar na minha conta" : "Criar minha conta") : "Finalize sua compra"}
       </h1>
-      <SelosConfianca variante="faixa" />
-      <div className="checkout-grade" style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 24, alignItems: "start" }}>
+      {!semCompra && <SelosConfianca variante="faixa" />}
+      <div
+        className={semCompra ? undefined : "checkout-grade"}
+        style={{ display: "grid", gridTemplateColumns: semCompra ? "1fr" : "1.4fr 1fr", gap: 24, alignItems: "start" }}
+      >
       <div
         style={{
           background: "#FFF",
@@ -90,11 +96,13 @@ export function CadastroBasicoForm() {
           boxShadow: "0 2px 12px rgba(0,0,0,0.08)",
         }}
       >
-        <h2 style={{ fontSize: 18, marginBottom: 8 }}>1 - Dados cadastrais</h2>
+        <h2 style={{ fontSize: 18, marginBottom: 8 }}>{semCompra ? "Dados cadastrais" : "1 - Dados cadastrais"}</h2>
         <p style={{ color: "var(--ink-soft)", marginBottom: 28, fontSize: 15 }}>
           {entrando
             ? "Entre com o e-mail e a senha do seu cadastro para continuar."
-            : "Crie uma conta rápida para continuar. Você poderá acompanhar seu pedido e comprar mais vezes."}
+            : semCompra
+              ? "Crie sua conta para comprar, acompanhar seus pedidos e participar do Clube."
+              : "Crie uma conta rápida para continuar. Você poderá acompanhar seu pedido e comprar mais vezes."}
         </p>
 
         <form onSubmit={handleSubmit}>
@@ -212,8 +220,12 @@ export function CadastroBasicoForm() {
                 ? "Entrando..."
                 : "Criando conta..."
               : entrando
-                ? "Entrar e continuar"
-                : "Criar conta e continuar"}
+                ? semCompra
+                  ? "Entrar"
+                  : "Entrar e continuar"
+                : semCompra
+                  ? "Criar minha conta"
+                  : "Criar conta e continuar"}
           </button>
 
           <div
@@ -247,6 +259,7 @@ export function CadastroBasicoForm() {
           </div>
         </form>
       </div>
+      {!semCompra && (
       <aside
         className="checkout-col2"
         style={{ background: "#FFF", borderRadius: 18, padding: "28px 24px", boxShadow: "0 2px 12px rgba(0,0,0,0.08)", position: "sticky", top: 88 }}
@@ -269,6 +282,7 @@ export function CadastroBasicoForm() {
         </div>
         <p style={{ fontSize: 12, color: "var(--ink-soft)", marginTop: 6 }}>Frete calculado pelo CEP na próxima etapa.</p>
       </aside>
+      )}
       </div>
     </main>
   );
