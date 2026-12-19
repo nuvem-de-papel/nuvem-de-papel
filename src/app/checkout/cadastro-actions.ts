@@ -14,9 +14,17 @@ export type ResultadoCadastroBasico =
   | { ok: true; destino: string }
   | { ok: false; erro: string; jaCadastrado?: true };
 
+// 19/12/2026: o mesmo cadastro serve a /conta/criar (sem compra), aberto pelo
+// botao "Criar minha conta" do Esqueci a senha. "conta" volta para /conta.
+export type OrigemCadastro = "compra" | "conta";
+function destinoDe(origem?: OrigemCadastro): string {
+  return origem === "conta" ? "/conta" : "/checkout";
+}
+
 export async function entrarParaCompra(input: {
   email: string;
   senha: string;
+  origem?: OrigemCadastro;
 }): Promise<ResultadoCadastroBasico> {
   const email = (input.email ?? "").toLowerCase().trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -30,7 +38,7 @@ export async function entrarParaCompra(input: {
   if (error) {
     return { ok: false, erro: "E-mail ou senha incorretos." };
   }
-  return { ok: true, destino: "/checkout" };
+  return { ok: true, destino: destinoDe(input.origem) };
 }
 
 export async function cadastrarBasicoParaCompra(input: {
@@ -38,8 +46,9 @@ export async function cadastrarBasicoParaCompra(input: {
   email: string;
   telefone: string;
   senha: string;
+  origem?: OrigemCadastro;
 }): Promise<ResultadoCadastroBasico> {
-  const { nome, email, telefone, senha } = input;
+  const { nome, email, telefone, senha, origem } = input;
 
   // Validações
   if (!nome || nome.trim().length < 3) {
@@ -110,7 +119,7 @@ export async function cadastrarBasicoParaCompra(input: {
     await admin.from("audit_log").insert({
       tenant_id: NUVEM_DE_PAPEL_TENANT_ID,
       actor_user_id: userId,
-      action: "cadastro.criado_na_compra",
+      action: origem === "conta" ? "cadastro.criado_na_conta" : "cadastro.criado_na_compra",
       entity: "customers",
       entity_id: userId,
       after: {
@@ -130,7 +139,7 @@ export async function cadastrarBasicoParaCompra(input: {
       console.error("Erro ao abrir sessão do cliente:", loginError);
       return { ok: false, erro: "Conta criada. Entre com seu e-mail e senha para continuar." };
     }
-    return { ok: true, destino: "/checkout" };
+    return { ok: true, destino: destinoDe(origem) };
   } catch (erro) {
     console.error("Erro no cadastro básico:", erro);
     // Rollback: remover tudo
