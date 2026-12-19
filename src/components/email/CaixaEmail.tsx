@@ -1,14 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/admin/PageHeader";
 import {
+  apagarMensagem,
   baixarAnexo,
   enviarManual,
+  linksDosAnexos,
   marcarLido,
   responder,
   type ResultadoAcao,
 } from "@/app/email/actions";
+import {
+  MAX_ANEXOS,
+  MAX_BYTES_ANEXOS,
+  tamanhoLegivel,
+  validarAnexos,
+} from "@/lib/email-anexos";
+import { criarZip } from "@/lib/zip";
 
 export type Anexo = {
   filename?: string;
@@ -114,6 +124,111 @@ function corpoComLinks(html: string): string {
   return CABECALHO_IFRAME + html;
 }
 
+const BOTAO_LINK: React.CSSProperties = {
+  background: "transparent",
+  border: "none",
+  color: "var(--pink-600)",
+  fontWeight: 700,
+  fontSize: 13,
+  cursor: "pointer",
+  padding: 0,
+  marginRight: 10,
+  textDecoration: "underline",
+  fontFamily: "'Open Sans', sans-serif",
+};
+
+const BOTAO_PERIGO: React.CSSProperties = {
+  ...BOTAO,
+  background: "transparent",
+  color: "#d64545",
+  border: "1.5px solid #d64545",
+};
+
+function nomeDoZip(m: { subject: string; created_at: string }): string {
+  const base = (m.subject || "mensagem")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\w\-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+  return `anexos-${base || "mensagem"}-${m.created_at.slice(0, 10)}.zip`;
+}
+
+// Escolha de anexos para Responder e Compor (18/12/2026): até 5 arquivos e
+// 3 MB somados (regras em src/lib/email-anexos.ts, conferidas de novo no
+// servidor).
+function SeletorAnexos({
+  arquivos,
+  setArquivos,
+  desativado,
+}: {
+  arquivos: File[];
+  setArquivos: (lista: File[]) => void;
+  desativado: boolean;
+}) {
+  const [erro, setErro] = useState<string | null>(null);
+  const total = arquivos.reduce((s, f) => s + f.size, 0);
+  return (
+    <div style={{ margin: "8px 0" }}>
+      <label style={{ fontSize: 13, fontWeight: 700, display: "inline-block", cursor: "pointer" }}>
+        <span
+          style={{
+            border: "1.5px dashed var(--border)",
+            borderRadius: 10,
+            padding: "6px 14px",
+            display: "inline-block",
+            background: "#fff",
+          }}
+        >
+          Anexar arquivos
+        </span>
+        <input
+          type="file"
+          multiple
+          aria-label="Anexar arquivos"
+          disabled={desativado}
+          style={{ position: "absolute", width: 1, height: 1, opacity: 0 }}
+          onChange={(e) => {
+            const novos = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            if (novos.length === 0) return;
+            const lista = [...arquivos, ...novos];
+            const msg = validarAnexos(lista.map((f) => ({ nome: f.name, tamanho: f.size })));
+            setErro(msg);
+            if (!msg) setArquivos(lista);
+          }}
+        />
+      </label>
+      <span style={{ fontSize: 12, color: "var(--ink-soft)", marginLeft: 10 }}>
+        até {MAX_ANEXOS} arquivos, {MAX_BYTES_ANEXOS / (1024 * 1024)} MB no total
+      </span>
+      {arquivos.length > 0 ? (
+        <ul aria-label="Anexos escolhidos" style={{ listStyle: "none", padding: 0, margin: "6px 0 0" }}>
+          {arquivos.map((f, i) => (
+            <li key={`${f.name}-${i}`} style={{ fontSize: 13, margin: "2px 0" }}>
+              {f.name} <span style={{ color: "var(--ink-soft)" }}>({tamanhoLegivel(f.size)})</span>{" "}
+              <button
+                type="button"
+                aria-label={`Remover ${f.name}`}
+                disabled={desativado}
+                onClick={() => {
+                  setErro(null);
+                  setArquivos(arquivos.filter((_, j) => j !== i));
+                }}
+                style={{ ...BOTAO_LINK, color: "#d64545", fontSize: 12 }}
+              >
+                remover
+              </button>
+            </li>
+          ))}
+          <li style={{ fontSize: 12, color: "var(--ink-soft)" }}>Total: {tamanhoLegivel(total)}</li>
+        </ul>
+      ) : null}
+      <Feedback msg={erro} ok={false} />
+    </div>
+  );
+}
+
 function Feedback({ msg, ok }: { msg: string | null; ok: boolean }) {
   if (!msg) return null;
   return (
@@ -149,7 +264,15 @@ export function CaixaEmail({
   const [fbResposta, setFbResposta] = useState<{ msg: string; ok: boolean } | null>(null);
   const [fbCompor, setFbCompor] = useState<{ msg: string; ok: boolean } | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [anexosResp, setAnexosResp] = useState<File[]>([]);
+  const [anexosCompor, setAnexosCompor] = useState<File[]>([]);
+  const [baixandoZip, setBaixandoZip] = useState(false);
+  const [fbLeitor, setFbLeitor] = useState<{ msg: string; ok: boolean } | null>(null);
+  const [confirmarApagar, setConfirmarApagar] = useState(false);
+  const [apagando, setApagando] = useState(false);
+  const [apagadas, setApagadas] = useState<Set<string>>(() => new Set());
   const voltarLista = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const router = useRouter();
 
   useEffect(
     () => () => {
@@ -158,15 +281,19 @@ export function CaixaEmail({
     []
   );
 
-  const naoLidas = entrada.filter((m) => !m.read_at).length;
+  const entradaVisivel = entrada.filter((m) => !apagadas.has(m.id));
+  const naoLidas = entradaVisivel.filter((m) => !m.read_at).length;
 
   function abrirEntrada(m: Mensagem) {
     if (voltarLista.current) clearTimeout(voltarLista.current);
     voltarLista.current = null;
     setFbResposta(null);
+    setFbLeitor(null);
+    setConfirmarApagar(false);
     setSelEntrada(m);
     setRespondendo(false);
     setResposta("");
+    setAnexosResp([]);
     if (!m.read_at) {
       setSelEntrada({ ...m, read_at: new Date().toISOString() });
       void marcarLido(m.id);
@@ -179,7 +306,14 @@ export function CaixaEmail({
     setFbResposta(null);
     let r: ResultadoAcao;
     try {
-      r = await responder({ originalId: m.id, html: resposta });
+      const fd = new FormData();
+      fd.set("originalId", m.id);
+      fd.set("html", resposta);
+      for (const f of anexosResp) {
+        fd.append("anexos", f);
+        fd.append("anexoNome", f.name);
+      }
+      r = await responder(fd);
     } catch {
       r = { ok: false, erro: "Falha ao enviar. Tente de novo." };
     }
@@ -190,6 +324,7 @@ export function CaixaEmail({
     }
     setFbResposta({ msg: `Resposta enviada para ${m.from_email}.`, ok: true });
     setResposta("");
+    setAnexosResp([]);
     setRespondendo(false);
     voltarLista.current = setTimeout(() => {
       voltarLista.current = null;
@@ -203,17 +338,86 @@ export function CaixaEmail({
     setFbCompor(null);
     let r: ResultadoAcao;
     try {
-      r = await enviarManual({
-        destinatario: form.destinatario,
-        assunto: form.assunto,
-        html: form.html,
-      });
+      const fd = new FormData();
+      fd.set("destinatario", form.destinatario);
+      fd.set("assunto", form.assunto);
+      fd.set("html", form.html);
+      for (const f of anexosCompor) {
+        fd.append("anexos", f);
+        fd.append("anexoNome", f.name);
+      }
+      r = await enviarManual(fd);
     } catch {
       r = { ok: false, erro: "Falha ao enviar. Tente de novo." };
     }
     setEnviando(false);
     setFbCompor({ msg: r.ok ? "Mensagem enviada." : r.erro, ok: r.ok });
-    if (r.ok) setForm({ destinatario: "", assunto: "", html: "" });
+    if (r.ok) {
+      setForm({ destinatario: "", assunto: "", html: "" });
+      setAnexosCompor([]);
+    }
+  }
+
+  // "Baixar todos": busca cada anexo pelo link assinado e monta o .zip aqui
+  // no navegador (sem passar pela função da Vercel, limitada a 4,5 MB).
+  async function baixarTodos(m: Mensagem) {
+    if (baixandoZip) return;
+    setBaixandoZip(true);
+    setFbLeitor(null);
+    try {
+      const r = await linksDosAnexos(m.id);
+      if (!r.ok) {
+        setFbLeitor({ msg: r.erro, ok: false });
+        return;
+      }
+      const arquivos = await Promise.all(
+        r.arquivos.map(async (a) => {
+          const resp = await fetch(a.url);
+          if (!resp.ok) throw new Error(a.nome);
+          return { nome: a.nome, dados: new Uint8Array(await resp.arrayBuffer()) };
+        })
+      );
+      const blob = new Blob([criarZip(arquivos)], { type: "application/zip" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = nomeDoZip(m);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      setFbLeitor({ msg: `${arquivos.length} anexo(s) baixado(s) em .zip.`, ok: true });
+    } catch (e) {
+      const qual = e instanceof Error && e.message ? ` (${e.message})` : "";
+      setFbLeitor({ msg: `Falha ao baixar os anexos${qual}. Tente de novo.`, ok: false });
+    } finally {
+      setBaixandoZip(false);
+    }
+  }
+
+  async function apagar(m: Mensagem) {
+    if (apagando) return;
+    setApagando(true);
+    setFbLeitor(null);
+    let r: ResultadoAcao;
+    try {
+      r = await apagarMensagem(m.id);
+    } catch {
+      r = { ok: false, erro: "Falha ao apagar. Tente de novo." };
+    }
+    setApagando(false);
+    setConfirmarApagar(false);
+    if (!r.ok) {
+      setFbLeitor({ msg: r.erro, ok: false });
+      return;
+    }
+    setApagadas((atual) => new Set(atual).add(m.id));
+    setSelEntrada(null);
+    setFbResposta({
+      msg: "Mensagem apagada do portal. A cópia na caixa da Hostinger continua.",
+      ok: true,
+    });
+    router.refresh();
   }
 
   function abrirAnexo(m: Mensagem, a: Anexo) {
@@ -254,27 +458,27 @@ export function CaixaEmail({
           <p style={{ fontSize: 13, margin: "0 0 8px" }}>
             Anexos:{" "}
             {m.attachments.map((a, i) => (
-              <button
-                key={i}
-                onClick={() => abrirAnexo(m, a)}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--pink-600)",
-                  fontWeight: 700,
-                  fontSize: 13,
-                  cursor: "pointer",
-                  padding: 0,
-                  marginRight: 10,
-                  textDecoration: "underline",
-                  fontFamily: "'Open Sans', sans-serif",
-                }}
-              >
+              <button key={i} onClick={() => abrirAnexo(m, a)} style={BOTAO_LINK}>
                 {a.filename ?? `anexo-${i + 1}`}
               </button>
             ))}
+            {m.attachments.some((a) => !!a.storage_path) ? (
+              <button
+                onClick={() => void baixarTodos(m)}
+                disabled={baixandoZip}
+                aria-busy={baixandoZip}
+                style={{
+                  ...BOTAO_LINK,
+                  color: "var(--navy)",
+                  cursor: baixandoZip ? "wait" : "pointer",
+                }}
+              >
+                {baixandoZip ? "Preparando .zip…" : "Baixar todos (.zip)"}
+              </button>
+            ) : null}
           </p>
         ) : null}
+        <Feedback msg={fbLeitor?.msg ?? null} ok={fbLeitor?.ok ?? false} />
         {m.html ? (
           <iframe
             title="Mensagem"
@@ -306,16 +510,57 @@ export function CaixaEmail({
         )}
         {m.direction === "inbound" ? (
           <div style={{ marginTop: 12 }}>
-            {!respondendo ? (
+            {confirmarApagar ? (
+              <div
+                role="group"
+                aria-label="Confirmar apagar"
+                style={{
+                  border: "1.5px solid #d64545",
+                  borderRadius: 10,
+                  padding: 14,
+                  background: "#fff",
+                }}
+              >
+                <p style={{ fontSize: 14, margin: "0 0 10px" }}>
+                  Apagar esta mensagem do portal? Os anexos guardados também saem. A cópia na
+                  caixa da Hostinger continua.
+                </p>
+                <button
+                  onClick={() => void apagar(m)}
+                  disabled={apagando}
+                  aria-busy={apagando}
+                  style={{ ...BOTAO, background: "#d64545", marginRight: 8 }}
+                >
+                  {apagando ? "Apagando…" : "Sim, apagar"}
+                </button>
+                <button
+                  onClick={() => setConfirmarApagar(false)}
+                  disabled={apagando}
+                  style={{ ...BOTAO, background: "var(--ink-soft)" }}
+                >
+                  Cancelar
+                </button>
+              </div>
+            ) : !respondendo ? (
               <>
                 <button
                   onClick={() => {
                     setFbResposta(null);
+                    setFbLeitor(null);
                     setRespondendo(true);
                   }}
-                  style={{ ...BOTAO, background: "var(--navy)" }}
+                  style={{ ...BOTAO, background: "var(--navy)", marginRight: 8 }}
                 >
                   Responder
+                </button>
+                <button
+                  onClick={() => {
+                    setFbLeitor(null);
+                    setConfirmarApagar(true);
+                  }}
+                  style={BOTAO_PERIGO}
+                >
+                  Apagar
                 </button>
                 <Feedback msg={fbResposta?.msg ?? null} ok={fbResposta?.ok ?? false} />
               </>
@@ -329,6 +574,11 @@ export function CaixaEmail({
                   placeholder="Escreva a resposta…"
                   disabled={enviando}
                   style={{ ...INPUT, resize: "vertical", marginBottom: 8 }}
+                />
+                <SeletorAnexos
+                  arquivos={anexosResp}
+                  setArquivos={setAnexosResp}
+                  desativado={enviando}
                 />
                 <button
                   onClick={() => void enviarResposta(m)}
@@ -477,7 +727,7 @@ export function CaixaEmail({
       {aba === "entrada" ? (
         <div style={{ display: "grid", gridTemplateColumns: "minmax(280px, 360px) 1fr", gap: 20 }}>
           {lista(
-            entrada,
+            entradaVisivel,
             selEntrada,
             abrirEntrada,
             (m) => m.from_name || m.from_email,
@@ -560,6 +810,11 @@ export function CaixaEmail({
               style={{ ...INPUT, resize: "vertical" }}
             />
           </label>
+          <SeletorAnexos
+            arquivos={anexosCompor}
+            setArquivos={setAnexosCompor}
+            desativado={enviando}
+          />
           <button
             style={{
               ...BOTAO,

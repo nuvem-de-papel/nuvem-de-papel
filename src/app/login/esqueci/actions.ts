@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getCurrentTenantId } from "@/lib/tenant";
 import { enviarEmail, templateRedefinirSenha, ASSUNTO_REDEFINIR_SENHA } from "@/lib/email";
 
 // Esqueci minha senha (17/12/2026). O link e gerado aqui (admin.generateLink,
@@ -11,6 +12,10 @@ import { enviarEmail, templateRedefinirSenha, ASSUNTO_REDEFINIR_SENHA } from "@/
 // leva para /login/nova-senha.
 // Resposta sempre igual (exista a conta ou nao): ninguem descobre e-mails.
 // Limite: 1 pedido a cada 2 minutos por e-mail (pela trilha email_messages).
+// 18/12/2026 (M1): o link so sai para conta DESTA loja - equipe/revenda/
+// fornecedor (profiles) ou cliente/corporativo (customers) do tenant atual.
+// Conta do Auth sem vinculo com a loja (plataforma, teste, orfa) nao recebe
+// nada, e a mensagem na tela continua a mesma.
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const INTERVALO_MS = 2 * 60 * 1000;
@@ -28,6 +33,32 @@ function baseDoSite(): string {
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   return `${proto}://${host}`;
+}
+
+// e-mail com _ ou % nao pode virar curinga no ilike
+function semCuringa(email: string): string {
+  return email.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+// true se o e-mail e da equipe ou cliente da loja atual. Erro de leitura =
+// false (na duvida, nao manda link).
+async function ehContaDaLoja(admin: ReturnType<typeof createAdminClient>, email: string): Promise<boolean> {
+  const tenant = getCurrentTenantId();
+  const padrao = semCuringa(email);
+  for (const tabela of ["profiles", "customers"] as const) {
+    const { data, error } = await admin
+      .from(tabela)
+      .select("id")
+      .eq("tenant_id", tenant)
+      .ilike("email", padrao)
+      .limit(1);
+    if (error) {
+      console.error(`[esqueci-senha] leitura de ${tabela} falhou: ${error.message.slice(0, 120)}`);
+      return false;
+    }
+    if (data && data.length > 0) return true;
+  }
+  return false;
 }
 
 export async function pedirLinkRedefinicao(emailBruto: string): Promise<RespostaEsqueci> {
@@ -48,6 +79,8 @@ export async function pedirLinkRedefinicao(emailBruto: string): Promise<Resposta
       .gte("created_at", desde)
       .limit(1);
     if (recente && recente.length > 0) return { ok: true, mensagem: MENSAGEM_PADRAO };
+
+    if (!(await ehContaDaLoja(admin, email))) return { ok: true, mensagem: MENSAGEM_PADRAO };
 
     const { data, error } = await admin.auth.admin.generateLink({ type: "recovery", email });
     const token = data?.properties?.hashed_token;
