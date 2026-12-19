@@ -32,7 +32,7 @@ export type AnexoEnvio = { filename: string; contentType: string | null; dados: 
 
 // Endereço da API da Resend. RESEND_API_URL só existe no teste local (E2E com
 // servidor falso em 127.0.0.1); em produção fica vazio e vale o padrão.
-function apiResend(): string {
+export function apiResend(): string {
   return (process.env.RESEND_API_URL || "https://api.resend.com").replace(/\/+$/, "");
 }
 
@@ -43,7 +43,7 @@ export function resendConfigurado(): boolean {
   return Boolean(process.env.RESEND_API_KEY);
 }
 
-function remetenteBruto(): string {
+export function remetenteBruto(): string {
   return process.env.RESEND_FROM || REMETENTE_PADRAO;
 }
 

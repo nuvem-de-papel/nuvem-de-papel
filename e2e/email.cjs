@@ -2,8 +2,8 @@
  * Requisitos: npm run build && npm run start (:3000) + .env.local preenchido.
  * Rode tudo juntos com: npm run e2e
  * Sempre: RBAC de /email (307/403), leitura de inbound injetado (marcado
- * como lido), resposta/composição com e sem credencial, webhook 503 sem
- * secret. Condicionais (só com credenciais no .env.local): assinatura svix
+ * como lido), webhook 503 sem secret. Envio, resposta e anexos da tela nova
+ * (19/12/2026) ficam no e2e/email-cliente.cjs, com a Resend falsa. Condicionais (só com credenciais no .env.local): assinatura svix
  * válida/inválida + idempotência (RESEND_WEBHOOK_SECRET), envio real na API
  * (RESEND_API_KEY) e tratamento 404 da Receiving API. */
 const { chromium } = require("playwright-core");
@@ -17,8 +17,6 @@ const { email: EMAIL_MASTER, password: SENHA_MASTER } = require("./_credenciais-
 const SENHA = "E2e#2026Test";
 const TENANT = "00000000-0000-0000-0000-000000000001";
 const EMAIL_VENDEDOR = "e2e-vend-email-f65@nuvem-de-papel.com.br";
-// destinatário sandbox do Resend (nunca entrega em caixa real nem dá bounce)
-const EMAIL_SANDBOX = "delivered@resend.dev";
 const EPOCH = Date.now();
 
 function lerEnv() {
@@ -106,13 +104,21 @@ let vendedorId = null;
     await login(page, EMAIL_MASTER, SENHA_MASTER);
     const respMaster = await page.goto(BASE + "/email", { waitUntil: "domcontentloaded" });
     check("S2 master abre /email (200)", respMaster && respMaster.status() === 200);
-    await page.getByRole("heading", { name: "E-mail" }).waitFor({ timeout: 15000 });
-    for (const aba of ["entrada", "enviados", "compor"]) {
+    await page.getByRole("button", { name: "✎ Enviar e-mail" }).waitFor({ timeout: 30000 });
+    const nav = page.getByRole("navigation", { name: "Pastas" });
+    for (const pasta of ["Entrada", "Enviados", "Caixa de saída", "Spam", "Lixo"]) {
       check(
-        `S3 aba "${aba}" visível`,
-        await page.locator(`button[aria-label="Aba ${aba}"]`).isVisible()
+        `S3 pasta "${pasta}" visível`,
+        await nav.getByRole("button", { name: new RegExp(pasta) }).first().isVisible()
       );
     }
+    const { data: contaLoja } = await admin
+      .from("email_accounts")
+      .select("id")
+      .eq("tenant_id", TENANT)
+      .eq("kind", "empresa")
+      .limit(1)
+      .maybeSingle();
 
     // vendedor: 403 no middleware (RBAC /email = gestão)
     const criado = await admin.auth.admin.createUser({
@@ -168,27 +174,29 @@ let vendedorId = null;
         html: "<p>Corpo inbound E2E</p>",
         external_message_id: `e2e-${EPOCH}`,
         attachments: [],
+        account_id: contaLoja?.id ?? null,
+        folder: "inbox",
       })
       .select("id")
       .single();
     check("S5 inbound de teste injetado", !erroIn && !!inbound, erroIn?.message ?? "");
 
-    await page.goto(BASE + "/email", { waitUntil: "domcontentloaded" });
-    const itemIn = page.locator("button", { hasText: marcador }).first();
+    await page.goto(BASE + "/email?pasta=inbox", { waitUntil: "domcontentloaded" });
+    const itemIn = page.getByRole("option").filter({ hasText: marcador }).first();
     await itemIn.waitFor({ timeout: 15000 });
     check("S6 inbound aparece na Entrada", await itemIn.isVisible());
     await itemIn.click();
-    const frame = page.frameLocator('iframe[title="Mensagem"]');
+    const frame = page.frameLocator('iframe[title^="Conteúdo"]');
     await frame.getByText("Corpo inbound E2E").waitFor({ timeout: 15000 });
     check("S7 leitor renderiza o corpo (iframe sandbox)", true);
-    const ifr = page.locator('iframe[title="Mensagem"]');
+    const ifr = page.locator('iframe[title^="Conteúdo"]');
     const sandbox = (await ifr.getAttribute("sandbox")) ?? "";
     const srcdoc = (await ifr.getAttribute("srcdoc")) ?? "";
     check(
       "S7b iframe sem scripts e links em nova guia",
       sandbox.includes("allow-popups") &&
         !sandbox.includes("allow-scripts") &&
-        !sandbox.includes("allow-same-origin") &&
+        !sandbox.includes("allow-top-navigation") &&
         srcdoc.includes('<base target="_blank">'),
       `sandbox="${sandbox}"`
     );
@@ -205,65 +213,6 @@ let vendedorId = null;
       (v) => !!v
     );
     check("S8 mensagem marcada como lida ao abrir", !!lida);
-
-    // resposta: com key envia, sem key feedback de erro claro
-    await page.getByRole("button", { name: "Responder" }).click();
-    await page.fill('textarea[aria-label="Texto da resposta"]', "Resposta E2E");
-    await page.getByRole("button", { name: "Enviar resposta" }).click();
-    const fbResp = page.getByRole("status");
-    await fbResp.waitFor({ timeout: 15000 });
-    const textoResp = (await fbResp.textContent()) ?? "";
-    if (TEM_KEY) {
-      check(
-        "S9a resposta aceita com aviso ao lado do botão",
-        textoResp === "Resposta enviada para delivered@resend.dev.",
-        textoResp
-      );
-      const fechou = (await page.locator('textarea[aria-label="Texto da resposta"]').count()) === 0;
-      await page.getByText("Selecione uma mensagem para ler.").waitFor({ timeout: 6000 });
-      check("S9c caixa de resposta fecha e a tela volta para a lista", fechou);
-    } else {
-      check(
-        "S9b resposta expõe erro sem credencial",
-        textoResp.includes("RESEND_API_KEY"),
-        textoResp
-      );
-    }
-
-    // -------------------------------------------------------- composição --
-    await page.locator('button[aria-label="Aba compor"]').click();
-    await page.fill('input[aria-label="Destinatário"]', TEM_KEY ? EMAIL_SANDBOX : "dest-e2e@example.com");
-    await page.fill('input[aria-label="Assunto"]', marcador);
-    await page.fill('textarea[aria-label="Mensagem"]', "<p>Composição E2E</p>");
-    await page.getByRole("button", { name: "Enviar", exact: true }).click();
-    await page.getByRole("status").waitFor({ timeout: 15000 });
-    const textoEnv = (await page.getByRole("status").textContent()) ?? "";
-    if (TEM_KEY) {
-      check("S10a composição envia (credencial presente)", textoEnv === "Mensagem enviada.", textoEnv);
-      const enviada = await aguardar(
-        async () => {
-          const { data } = await admin
-            .from("email_messages")
-            .select("status, resend_id")
-            .eq("direction", "outbound")
-            .eq("subject", marcador)
-            .maybeSingle();
-          return data;
-        },
-        (v) => !!v && v.status === "sent" && !!v.resend_id
-      );
-      check(
-        "S11a fila local vira sent com resend_id",
-        !!enviada && enviada.status === "sent" && !!enviada.resend_id,
-        JSON.stringify(enviada)
-      );
-    } else {
-      check(
-        "S10b composição expõe erro sem credencial",
-        textoEnv.includes("RESEND_API_KEY"),
-        textoEnv
-      );
-    }
 
     // ----------------------------------------------------------- webhook --
     const semSecret = await postWebhook(
@@ -315,20 +264,6 @@ let vendedorId = null;
       if (TEM_KEY) console.log("SKIP - email.received: defina também RESEND_WEBHOOK_SECRET");
     }
 
-    // -------------------------------------------------------- nos envia --
-    await page.goto(BASE + "/email", { waitUntil: "domcontentloaded" });
-    await page.locator('button[aria-label="Aba enviados"]').click();
-    const itemOut = page.locator("button", { hasText: marcador }).first();
-    if (await itemOut.isVisible({ timeout: 5000 }).catch(() => false)) {
-      check("S17 aba Enviados lista a mensagem", true);
-      await itemOut.click();
-      await page.locator('iframe[title="Mensagem"]').waitFor({ timeout: 15000 });
-      check("S18 leitor abre a mensagem enviada", true);
-    } else {
-      // sem credencial nada foi gravado na fila (no-op por design)
-      check("S17 aba Enviados sem mensagens (no-op sem credencial)", !TEM_KEY);
-      check("S18 leitor da mensagem enviada pulado", !TEM_KEY);
-    }
   } catch (e) {
     check("execução sem exceções", false, e instanceof Error ? e.message : String(e));
   } finally {

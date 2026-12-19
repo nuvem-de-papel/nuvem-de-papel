@@ -163,7 +163,7 @@
     </svg>
     <h1>Nuvem de Papel<small>Mapa estrutural do sistema</small></h1>
     <span class="badge-gov">Documento de governança</span>
-    <span class="versao">v1.28 · atualizado em 17/12/2026</span>
+    <span class="versao">v1.30 · atualizado em 19/12/2026</span>
   </div>
   <p class="regra">
     <b>Regra:</b> este mapa é atualizado <b>sempre que houver mudança estrutural</b> — rota nova ou
@@ -462,7 +462,7 @@
         <summary><span class="seta"></span><span class="titulo">Comunicação e portal</span></summary>
         <div class="ramos">
           <ul class="folhas">
-            <li><span class="rota">/email</span> <span class="folha-nome">E-mail</span><span class="desc">caixa de e-mail da loja (Resend). Anexar (até 5 arquivos, 3 MB no total, sem executáveis) ao responder e ao escrever; Baixar todos (.zip montado no navegador, src/lib/zip.ts); Apagar mensagem recebida (com confirmação na tela; apaga a linha e os anexos do bucket email-attachments; audit email.apagado). Anexos enviados ficam em email-attachments/enviados/&lt;id&gt;/.</span></li>
+            <li><span class="rota">/email</span> <span class="folha-nome">E-mail</span><span class="desc">cliente de e-mail em tela cheia (estilo Gmail/Outlook): barra lateral com Entrada, Com estrela, Enviados, Caixa de saída, Rascunhos, Arquivo, Spam, Lixo e Todo o correio, mais pastas do usuário (criar, renomear, mover, apagar); regras por remetente/assunto; editor TipTap; anexos até 25 MB e 20 arquivos, enviados direto ao Storage por link assinado (bucket email-attachments); Baixar todos em .zip; imprimir; arrastar mensagens entre pastas. Contas: a da loja (Resend), Gmail (senha de app, IMAP/SMTP) e Hotmail/Outlook (OAuth + Microsoft Graph). Acesso por conta: o master vê todas; cada gerente vê as próprias e as que o master liberar na aba Acesso das Configurações.</span></li>
             <li><span class="rota">/portal/fornecedor</span> <span class="folha-nome">Portal do fornecedor</span></li>
           </ul>
         </div>
@@ -492,6 +492,7 @@
             <li><span class="rota">/api/cron/cobranca</span> <span class="folha-nome">12:03 UTC (09:03 BRT)</span><span class="desc">dispara a régua de lembretes de cobrança.</span></li>
             <li><span class="rota">/api/cron/recuperacao</span> <span class="folha-nome">13:33 UTC (10:33 BRT)</span><span class="desc">recuperação de carrinho abandonado.</span></li>
             <li><span class="rota">/api/cron/marketing</span> <span class="folha-nome">17:07 UTC (14:07 BRT)</span><span class="desc">reação de clientes + pedidos de avaliação.</span></li>
+            <li><span class="rota">/api/email/sync</span> <span class="folha-nome">06:41 UTC (03:41 BRT) + VPS-A a cada 5 min</span><span class="desc">busca mensagens novas das contas Gmail (IMAP) e Hotmail (Graph delta) e apaga do Lixo o que tem mais de 30 dias. A Vercel Hobby só roda 1 vez por dia; o crontab da VPS-A chama o POST a cada 5 min com Bearer CRON_SECRET.</span></li>
           </ul>
         </div>
       </details>
@@ -500,7 +501,8 @@
         <div class="ramos">
           <ul class="folhas">
             <li><span class="rota">/api/webhooks/mercadopago</span> <span class="folha-nome">Pagamentos</span></li>
-            <li><span class="rota">/api/webhooks/resend</span> <span class="folha-nome">Status de e-mails</span></li>
+            <li><span class="rota">/api/webhooks/resend</span> <span class="folha-nome">Status de e-mails e e-mail recebido</span></li>
+            <li><span class="rota">/api/email/outlook/conectar</span> <span class="rota">/api/email/outlook/retorno</span> <span class="folha-nome">OAuth do Hotmail/Outlook</span><span class="desc">login da Microsoft; o retorno grava a conta com o token cifrado (EMAIL_CRED_KEY). Redirect cadastrado no Entra: https://nuvemdepapel.com.br/api/email/outlook/retorno.</span></li>
             <li><span class="rota">/api/webhooks/marketplace</span> <span class="folha-nome">Mercado Livre / Shopee</span></li>
           </ul>
         </div>
@@ -583,18 +585,26 @@
           <li><span class="tabela">customer_reactivation</span> <span class="tabela">review_requests</span> <span class="tabela">insight_cartas</span> <span class="tabela">sellers</span></li>
         </ul></div>
       </details>
+      <details class="nodo">
+        <summary><span class="seta"></span><span class="titulo">E-mail (0064)</span></summary>
+        <div class="ramos"><ul class="folhas">
+          <li><span class="tabela">email_messages</span> <span class="tabela">email_accounts</span> <span class="tabela">email_account_access</span> <span class="tabela">email_folders</span> <span class="tabela">email_rules</span></li>
+          <li><span class="desc">RLS pela função email_pode_ver_conta (master vê todas; gerente vê as próprias e as liberadas). Senhas e tokens das contas cifrados no servidor (AES-GCM, EMAIL_CRED_KEY). Pastas conferidas por gatilho; ao apagar uma pasta do usuário, as mensagens dela voltam para a Entrada.</span></li>
+        </ul></div>
+      </details>
     </div>
   </details>
 
   <!-- ============================ 7 ============================ -->
   <details class="nodo">
     <summary><span class="seta"></span><span class="titulo">7. Integrações externas</span>
-      <span class="contagem">6 itens</span></summary>
+      <span class="contagem">7 itens</span></summary>
     <div class="ramos">
       <ul class="folhas">
         <li><span class="folha-nome">Mercado Pago</span><span class="desc">Pix, boleto e crédito no checkout; webhook de status.</span></li>
         <li><span class="folha-nome">Correios (PAC/SEDEX)</span><span class="desc">cotação de frete por CEP com matriz local de preços.</span></li>
-        <li><span class="folha-nome">Resend</span><span class="desc">e-mail transacional (pedidos, campanhas, recuperação).</span></li>
+        <li><span class="folha-nome">Resend</span><span class="desc">e-mail transacional (pedidos, campanhas, recuperação) e recebimento do contato@ (Receiving + webhook).</span></li>
+        <li><span class="folha-nome">Gmail e Hotmail/Outlook</span><span class="desc">contas externas no /email: Gmail por IMAP/SMTP com senha de app; Outlook por OAuth + Microsoft Graph (envio acima de 3 MB em partes).</span></li>
         <li><span class="folha-nome">Gemini (Google)</span><span class="desc">descrições de produto no catálogo e carta de insights — fila configurável.</span></li>
         <li><span class="folha-nome">ViaCEP</span><span class="desc">preenchimento de endereço no cadastro de cliente e na entrega (atenção: cidade vem em <code>localidade</code>).</span></li>
         <li><span class="folha-nome">Mercado Livre e Shopee</span><span class="desc">módulo de marketplaces: canais, contas, anúncios e jobs de sincronização.</span></li>
@@ -691,6 +701,7 @@
         <tr><th style="width:70px">Versão</th><th style="width:110px">Data</th><th>Mudança estrutural</th></tr>
       </thead>
       <tbody>
+        <tr><td class="v">v1.30</td><td>19/12/2026</td><td>/email refeito como cliente completo (0064): tabelas email_accounts, email_account_access, email_folders e email_rules; email_messages ganha conta, pasta, estrela, rascunho, saída e lixo. Rotas novas /api/email/sync (cron diário da Vercel + VPS-A a cada 5 min) e /api/email/outlook/conectar e retorno (origem pública pelo cabeçalho Host). Anexos até 25 MB e 20 arquivos direto ao Storage. Acesso por conta com chave do master. E2E email-cliente.cjs 52/52, email-contas.cjs 44/44 (Gmail, Hotmail e acesso, com servidores falsos), email.cjs 17/17, acessibilidade 35/35; email-botoes.cjs saiu (tela antiga). pgTAP 0064_test.sql falhas = 0 no TESTE.</td></tr>
         <tr><td class="v">v1.29</td><td>18/12/2026</td><td>/email: botões Anexar (enviarManual e responder recebem FormData; validarAnexos em src/lib/email-anexos.ts: até 5 arquivos, 3 MB no total, sem executáveis; o nome vai também como texto anexoNome por causa dos acentos; cópia em email-attachments/enviados/&lt;id&gt;/), Baixar todos (action linksDosAnexos, URLs assinadas de 10 min; .zip STORE montado no navegador por src/lib/zip.ts, porque a Vercel corta corpo acima de 4,5 MB) e Apagar (action apagarMensagem: só recebidas; apaga anexos do Storage, depois a linha; audit email.apagado; a cópia da Hostinger fica). bodySizeLimit 4mb. RESEND_API_URL só para teste local (Resend falsa). Sem migration. E2E email-botoes.cjs 26/26 (sem Resend) e 32/32 (Resend falsa local); email 19/19; acessibilidade 35/35.</td></tr>
         <tr><td class="v">v1.28</td><td>17/12/2026</td><td>Cadastro de produto: busca com salvar rápido (server action salvarRapidoProduto, audit produto.salvo_rapido). Cada linha da lista grava custo, preço de venda (margem recalculada sobre o custo), quantidade da LJ (substitui o saldo; vira ajuste no ledger pelo trigger 0062) e ativa o produto; campo vazio não mexe; recusa venda menor que o custo e ativar sem preço. Helpers acompanharCustoMedio e gravarPrecoVarejo compartilhados com salvarProduto. Sem SQL. E2E salvar-rapido.cjs 23/23.</td></tr>
         <tr><td class="v">v1.27</td><td>17/12/2026</td><td>Cadastro de produto: botões Replicar (copia o formulário como produto novo na mesma grade; limpa GTIN, GTIN inner/master, cor e estoque) e Excluir (server action excluirProduto, audit produto.removido; recusa com histórico porque o ledger stock_movements é imutável). E2E replicar-excluir.cjs 23/23; grade.cjs reaproveita os itens de teste que o ledger não deixa apagar.</td></tr>

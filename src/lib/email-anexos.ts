@@ -1,12 +1,14 @@
-// Regras dos anexos enviados pela Caixa de e-mail (18/12/2026). Arquivo puro
-// (sem import): roda no navegador, antes do envio, e de novo na server action.
-// Limites:
-//  - até 5 arquivos e 3 MB somados: a server action recebe tudo num só
-//    pedido (bodySizeLimit 4mb no next.config; a Vercel corta em 4,5 MB);
+// Regras dos anexos enviados pela Caixa de e-mail. Arquivo puro (sem
+// import): roda no navegador, antes do envio, e de novo no servidor.
+// Limites (19/12/2026, pedido do Joaquim: 3 MB era pouco):
+//  - até 20 arquivos e 25 MB somados. O navegador sobe cada arquivo direto
+//    no Storage (link assinado), sem passar pela função da Vercel (que corta
+//    em 4,5 MB); a Resend recebe o link do arquivo (campo path) e aceita até
+//    40 MB por e-mail. Gmail aceita 25 MB; Outlook, 25 MB no envio em partes;
 //  - executáveis e scripts recusados (a Resend também recusa esses tipos).
 
-export const MAX_ANEXOS = 5;
-export const MAX_BYTES_ANEXOS = 3 * 1024 * 1024;
+export const MAX_ANEXOS = 20;
+export const MAX_BYTES_ANEXOS = 25 * 1024 * 1024;
 
 const BLOQUEADAS = new Set([
   "exe", "bat", "cmd", "com", "msi", "msp", "scr", "pif", "cpl", "dll", "sys",
@@ -49,4 +51,10 @@ export function validarAnexos(anexos: AnexoEntrada[]): string | null {
 export function nomeParaCaminho(nome: string): string {
   const base = (nome || "anexo").split(/[\\/]/).pop() ?? "anexo";
   return base.replace(/[^\w.\-]+/g, "_").replace(/^\.+/, "").slice(0, 80) || "anexo";
+}
+
+// Pasta no Storage onde o navegador sobe os anexos antes do envio. O
+// servidor só aceita caminhos dentro da pasta do próprio usuário.
+export function prefixoUpload(userId: string): string {
+  return `envio/${userId}/`;
 }
