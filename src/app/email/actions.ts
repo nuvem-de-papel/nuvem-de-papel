@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PAPEIS_GESTAO } from "@/lib/rbac";
-import { enviarEmail } from "@/lib/email";
+import { enviarEmail, type AnexoEnvio } from "@/lib/email";
+import { validarAnexos } from "@/lib/email-anexos";
+import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
 
 // Server actions da caixa de e-mail (F6.5). Toda escrita revalida o perfil
 // (fail-closed, mesma fórmula do console de usuários) e usa service_role.
@@ -34,23 +36,53 @@ function erroEnvio(motivo?: string): string {
   return `Falha ao enviar${motivo ? `: ${motivo}` : ""}.`;
 }
 
-export async function enviarManual(input: {
-  destinatario: string;
-  assunto: string;
-  html: string;
-}): Promise<ResultadoAcao> {
+function texto(fd: FormData, campo: string): string {
+  const v = fd.get(campo);
+  return typeof v === "string" ? v.trim() : "";
+}
+
+// Anexos chegam como File no FormData (18/12/2026). Mesmas regras da tela
+// (src/lib/email-anexos.ts), conferidas de novo aqui no servidor.
+async function lerAnexos(
+  fd: FormData
+): Promise<{ ok: true; anexos: AnexoEnvio[] } | { ok: false; erro: string }> {
+  const arquivos = fd.getAll("anexos").filter((v): v is File => typeof v !== "string");
+  // O nome vem também como texto (anexoNome, mesma ordem): o multipart do
+  // Next lê o nome do File como latin1 e estraga acentos ("ção" → "Ã§Ã£o").
+  const nomesTexto = fd.getAll("anexoNome").filter((v): v is string => typeof v === "string");
+  const nomes = arquivos.map((f, i) =>
+    ((nomesTexto.length === arquivos.length ? nomesTexto[i] : f.name).split(/[\\/]/).pop() || "anexo").slice(0, 150)
+  );
+  const erro = validarAnexos(arquivos.map((f, i) => ({ nome: nomes[i], tamanho: f.size })));
+  if (erro) return { ok: false, erro };
+  const anexos: AnexoEnvio[] = [];
+  for (const [i, f] of arquivos.entries()) {
+    anexos.push({
+      filename: nomes[i],
+      contentType: f.type || null,
+      dados: Buffer.from(await f.arrayBuffer()),
+    });
+  }
+  return { ok: true, anexos };
+}
+
+// Campos: destinatario, assunto, html e anexos (0 a 5 arquivos).
+export async function enviarManual(fd: FormData): Promise<ResultadoAcao> {
   const gestor = await gestorAtual();
   if (!gestor) return { ok: false, erro: "Sem permissão para esta ação." };
 
-  const destinatario = (input.destinatario ?? "").trim();
-  const assunto = (input.assunto ?? "").trim();
-  const html = (input.html ?? "").trim();
+  const destinatario = texto(fd, "destinatario");
+  const assunto = texto(fd, "assunto");
+  const html = texto(fd, "html");
   if (!destinatario || !assunto) return { ok: false, erro: "Informe destinatário e assunto." };
   if (html.length > 500000) return { ok: false, erro: "Mensagem muito grande." };
+  const lidos = await lerAnexos(fd);
+  if (!lidos.ok) return { ok: false, erro: lidos.erro };
 
   const r = await enviarEmail(destinatario, assunto, html, {
     fonte: "manual",
     actorUserId: gestor.id,
+    anexos: lidos.anexos,
   });
   if (!r.ok) return { ok: false, erro: erroEnvio(r.motivo) };
 
@@ -58,22 +90,23 @@ export async function enviarManual(input: {
   return { ok: true };
 }
 
-export async function responder(input: {
-  originalId: string;
-  html: string;
-}): Promise<ResultadoAcao> {
+// Campos: originalId, html e anexos (0 a 5 arquivos).
+export async function responder(fd: FormData): Promise<ResultadoAcao> {
   const gestor = await gestorAtual();
   if (!gestor) return { ok: false, erro: "Sem permissão para esta ação." };
 
-  const html = (input.html ?? "").trim();
+  const originalId = texto(fd, "originalId");
+  const html = texto(fd, "html");
   if (!html) return { ok: false, erro: "Escreva a resposta." };
   if (html.length > 500000) return { ok: false, erro: "Mensagem muito grande." };
+  const lidos = await lerAnexos(fd);
+  if (!lidos.ok) return { ok: false, erro: lidos.erro };
 
   const admin = createAdminClient();
   const { data: original } = await admin
     .from("email_messages")
     .select("id, from_email, subject, external_message_id, thread_id")
-    .eq("id", input.originalId)
+    .eq("id", originalId)
     .eq("direction", "inbound")
     .maybeSingle();
   if (!original) return { ok: false, erro: "Mensagem não encontrada." };
@@ -86,6 +119,7 @@ export async function responder(input: {
     inReplyTo: original.external_message_id,
     relatedEntity: "email_messages",
     relatedId: original.id,
+    anexos: lidos.anexos,
   });
   if (!r.ok) return { ok: false, erro: erroEnvio(r.motivo) };
 
@@ -133,4 +167,90 @@ export async function baixarAnexo(
     .createSignedUrl(storagePath, 3600);
   if (error || !signed) return { ok: false, erro: "Falha ao gerar o link." };
   return { ok: true, url: signed.signedUrl };
+}
+
+// "Baixar todos" (18/12/2026): links assinados de todos os anexos guardados
+// da mensagem. O .zip é montado no navegador (src/lib/zip.ts): assim o
+// arquivo não passa pela função da Vercel, que corta respostas em 4,5 MB.
+export async function linksDosAnexos(
+  id: string
+): Promise<{ ok: true; arquivos: { nome: string; url: string }[] } | { ok: false; erro: string }> {
+  const gestor = await gestorAtual();
+  if (!gestor) return { ok: false, erro: "Sem permissão para esta ação." };
+  if (!/^[0-9a-f-]{36}$/i.test(id ?? "")) return { ok: false, erro: "Mensagem inválida." };
+
+  const admin = createAdminClient();
+  const { data: msg } = await admin
+    .from("email_messages")
+    .select("attachments")
+    .eq("id", id)
+    .maybeSingle();
+  const lista = ((msg?.attachments ?? []) as { filename?: string; storage_path?: string }[]).filter(
+    (a) => !!a.storage_path
+  );
+  if (lista.length === 0) return { ok: false, erro: "Mensagem sem anexos guardados." };
+
+  const arquivos: { nome: string; url: string }[] = [];
+  for (const [i, a] of lista.entries()) {
+    const { data: signed, error } = await admin.storage
+      .from("email-attachments")
+      .createSignedUrl(a.storage_path as string, 600);
+    if (error || !signed) return { ok: false, erro: "Falha ao gerar os links dos anexos." };
+    arquivos.push({ nome: a.filename || `anexo-${i + 1}`, url: signed.signedUrl });
+  }
+  return { ok: true, arquivos };
+}
+
+// "Apagar" (18/12/2026): só mensagem recebida (aba Entrada). Apaga a linha e
+// os anexos guardados no bucket. A cópia na caixa da Hostinger continua: o
+// encaminhamento manda cópia e nada aqui mexe nela. As respostas enviadas
+// ficam na aba Enviados. Fica registro em audit_log (email.apagado).
+export async function apagarMensagem(id: string): Promise<ResultadoAcao> {
+  const gestor = await gestorAtual();
+  if (!gestor) return { ok: false, erro: "Sem permissão para esta ação." };
+  if (!/^[0-9a-f-]{36}$/i.test(id ?? "")) return { ok: false, erro: "Mensagem inválida." };
+
+  const admin = createAdminClient();
+  const { data: msg } = await admin
+    .from("email_messages")
+    .select("id, direction, from_email, subject, created_at, attachments")
+    .eq("id", id)
+    .maybeSingle();
+  if (!msg) return { ok: false, erro: "Mensagem não encontrada." };
+  if (msg.direction !== "inbound") {
+    return { ok: false, erro: "Só mensagens recebidas podem ser apagadas." };
+  }
+
+  // anexos primeiro: se o Storage falhar, nada é apagado (sem arquivo órfão)
+  const caminhos = ((msg.attachments ?? []) as { storage_path?: string }[])
+    .map((a) => a.storage_path)
+    .filter((c): c is string => !!c);
+  if (caminhos.length > 0) {
+    const { error: erroArq } = await admin.storage.from("email-attachments").remove(caminhos);
+    if (erroArq) return { ok: false, erro: `Falha ao apagar os anexos: ${erroArq.message}` };
+  }
+
+  const { error } = await admin
+    .from("email_messages")
+    .delete()
+    .eq("id", id)
+    .eq("direction", "inbound");
+  if (error) return { ok: false, erro: `Falha ao apagar: ${error.message}` };
+
+  await admin.from("audit_log").insert({
+    tenant_id: NUVEM_DE_PAPEL_TENANT_ID,
+    actor_user_id: gestor.id,
+    action: "email.apagado",
+    entity: "email_messages",
+    entity_id: msg.id,
+    before: {
+      from_email: msg.from_email,
+      subject: msg.subject,
+      created_at: msg.created_at,
+      anexos: caminhos.length,
+    },
+  });
+
+  revalidatePath("/email");
+  return { ok: true };
 }
