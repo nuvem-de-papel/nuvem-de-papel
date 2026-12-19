@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { pedirLinkRedefinicao } from "@/app/login/esqueci/actions";
+import { linkWhatsChat } from "@/lib/whats-chat";
 
 // Esqueci minha senha (17/12/2026): pedir o link (/login/esqueci) e criar a
 // nova senha (/login/nova-senha). Mesmo cartao de vidro do /login.
@@ -123,6 +124,33 @@ export function EsqueciSenhaForm() {
           <p role="status" style={estiloOk}>
             {enviado}
           </p>
+          <p style={{ fontSize: 14, color: "#000", margin: "0 0 12px", lineHeight: 1.45 }}>
+            Não chegou? Talvez este e-mail ainda não tenha conta na loja.
+          </p>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 18 }}>
+            <a
+              href="/conta/criar"
+              className="login-vidro-botao"
+              style={{ ...botaoEstilo(false), display: "block", textAlign: "center", textDecoration: "none" }}
+            >
+              Criar minha conta
+            </a>
+            <a
+              href={linkWhatsChat("recuperar o acesso à minha conta")}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                ...botaoEstilo(false),
+                display: "block",
+                textAlign: "center",
+                textDecoration: "none",
+                border: "1.5px solid #000",
+                background: "transparent",
+              }}
+            >
+              Falar no WhatsApp
+            </a>
+          </div>
           <p style={{ fontSize: 13, color: "#000", textAlign: "center", margin: 0 }}>
             <a href="/login" style={estiloLink}>
               Voltar para Entrar

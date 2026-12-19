@@ -12,6 +12,8 @@
  *     login com a nova funciona e com a antiga nao
  * (E) o mesmo link de novo, link invalido e /auth/confirmar sem token voltam
  *     para /login/esqueci com aviso; /login/nova-senha sem sessao avisa
+ * (B7-B8, F - 19/12/2026) depois do pedido aparecem "Criar minha conta"
+ *     (/conta/criar, sem carrinho, volta para /conta) e "Falar no WhatsApp"
  * Limpeza no fim (so staging). Uso: node e2e/senha.cjs [BASE]
  */
 const fs = require("fs");
@@ -37,6 +39,7 @@ const EPOCH = Date.now();
 const EMAIL = `senha.e2e.${EPOCH}@teste.local`;
 const EMAIL_SEM_CONTA = `senha.semconta.${EPOCH}@teste.local`;
 const EMAIL_ORFA = `senha_orfa.${EPOCH}@teste.local`; // _ testa o escape do ilike
+const EMAIL_NOVA = `senha.nova.${EPOCH}@teste.local`; // (F) conta criada por /conta/criar
 const TENANT = "00000000-0000-0000-0000-000000000001";
 const SENHA_ANTIGA = `Antiga-${EPOCH}-x`;
 const SENHA_NOVA = `Nova-${EPOCH}-y`;
@@ -75,6 +78,7 @@ async function consegueEntrar(email, senha) {
 
 let userId = null;
 let orfaId = null;
+let novoId = null;
 
 async function linkFoiGerado(id) {
   const { data } = await db.auth.admin.getUserById(id);
@@ -111,6 +115,36 @@ async function linkFoiGerado(id) {
 
     // (B) resposta igual com e sem conta
     const semConta = await pedirLink(page, EMAIL_SEM_CONTA);
+    // (B7-B8, 19/12/2026) quem nao recebe o link tem saida: criar conta ou WhatsApp
+    const criar = page.getByRole("link", { name: "Criar minha conta" });
+    check("B7 botao Criar minha conta leva ao cadastro", (await criar.getAttribute("href").catch(() => null)) === "/conta/criar");
+    const whats = await page.getByRole("link", { name: "Falar no WhatsApp" }).getAttribute("href").catch(() => "");
+    check("B8 botao Falar no WhatsApp abre o numero da loja", (whats || "").startsWith("https://wa.me/5519993631145"), (whats || "").slice(0, 40));
+    // (F, 19/12/2026) o botao abre /conta/criar, sem carrinho, e o cadastro volta para /conta
+    {
+      const visitante = await browser.newContext({ viewport: { width: 1366, height: 800 } });
+      const p = await visitante.newPage();
+      await p.goto(BASE + "/login/esqueci", { waitUntil: "load" });
+      await p.fill("#email-esqueci", EMAIL_SEM_CONTA);
+      await p.getByRole("button", { name: "Enviar link" }).click();
+      await p.getByRole("link", { name: "Criar minha conta" }).click();
+      await p.waitForURL("**/conta/criar", { timeout: 20000 });
+      const titulo = (await p.locator("main h1").first().innerText()).trim();
+      check("F1 /conta/criar abre o cadastro, sem carrinho", titulo === "Criar minha conta" && !(await p.getByText("Carrinho vazio").isVisible().catch(() => false)), titulo);
+      await p.fill("#nome", "Conta Nova E2E");
+      await p.fill("#email", EMAIL_NOVA);
+      await p.fill("#telefone", "19999990000");
+      await p.fill("#senha", SENHA_ANTIGA);
+      await p.getByRole("button", { name: "Criar minha conta" }).click();
+      await p.waitForURL((u) => u.pathname === "/conta", { timeout: 30000 }).catch(() => {});
+      check("F2 depois do cadastro cai em /conta", new URL(p.url()).pathname === "/conta", p.url());
+      const { data: cliNovo } = await db.from("customers").select("auth_user_id").eq("tenant_id", TENANT).eq("email", EMAIL_NOVA).maybeSingle();
+      novoId = cliNovo?.auth_user_id ?? null;
+      check("F3 cliente gravado na loja", !!novoId);
+      await p.goto(BASE + "/conta/criar", { waitUntil: "load" });
+      check("F4 logado, /conta/criar vai para /conta", new URL(p.url()).pathname === "/conta", p.url());
+      await visitante.close();
+    }
     const comConta = await pedirLink(page, EMAIL);
     check("B1 e-mail sem conta recebe a mensagem padrao", semConta.startsWith("Se este e-mail tiver conta"), semConta.slice(0, 40));
     check("B2 e-mail com conta recebe a MESMA mensagem", comConta === semConta);
@@ -184,7 +218,8 @@ async function linkFoiGerado(id) {
     await browser.close();
     if (userId) await db.auth.admin.deleteUser(userId).catch(() => {});
     if (orfaId) await db.auth.admin.deleteUser(orfaId).catch(() => {});
-    await db.from("customers").delete().in("email", [EMAIL, EMAIL_SEM_CONTA, EMAIL_ORFA]).then(() => {}, () => {});
+    await db.from("customers").delete().in("email", [EMAIL, EMAIL_SEM_CONTA, EMAIL_ORFA, EMAIL_NOVA]).then(() => {}, () => {});
+    if (novoId) await db.auth.admin.deleteUser(novoId).catch(() => {});
     await db.from("email_messages").delete().eq("subject", ASSUNTO).contains("to_emails", [EMAIL]).then(() => {}, () => {});
     const falhas = resultados.filter((r) => !r.ok).length;
     console.log(`\nsenha: ${resultados.length - falhas}/${resultados.length} PASS`);
