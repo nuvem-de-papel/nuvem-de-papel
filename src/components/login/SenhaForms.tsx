@@ -124,7 +124,17 @@ export function EsqueciSenhaForm() {
           <p role="status" style={estiloOk}>
             {enviado}
           </p>
-          <p style={{ fontSize: 14, color: "#000", margin: "0 0 12px", lineHeight: 1.45 }}>
+          <p
+            style={{
+              fontSize: 14,
+              color: "#000",
+              margin: "0 0 12px",
+              lineHeight: 1.45,
+              fontWeight: 700,
+              textTransform: "uppercase",
+              textAlign: "center",
+            }}
+          >
             Não chegou? Talvez este e-mail ainda não tenha conta na loja.
           </p>
           <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 18 }}>
