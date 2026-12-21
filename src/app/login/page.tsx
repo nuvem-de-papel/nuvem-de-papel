@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default function LoginPage() {
   // 19/11/2026: fundo rotativo (3 fotos) atras do cartao de vidro.
   return (
-    <div className="fundo-rotativo" style={{ minHeight: "calc(100vh - 110px)" }}>
+    <div className="fundo-rotativo fundo-ate-rodape" style={{ minHeight: "calc(100vh - 110px)" }}>
       <CamadasFundo />
       <LoginForm />
     </div>
