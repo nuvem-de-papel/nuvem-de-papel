@@ -22,6 +22,8 @@ export type ResultadoCorporativo = { ok: true; destino: string } | { ok: false; 
 type Entrada = {
   razaoSocial: string;
   cnpj: string;
+  // 21/12/2026: inscricao estadual, opcional (numero ou ISENTO), gravada em customers.ie.
+  ie?: string;
   contato: string;
   email: string;
   telefone: string;
@@ -45,6 +47,7 @@ function validar(e: Entrada, logado: boolean): string | null {
   const razao = (e.razaoSocial ?? "").trim();
   if (razao.length < 3 || razao.length > 160) return "Razão social deve ter de 3 a 160 caracteres.";
   if (!cnpjValido(e.cnpj)) return "CNPJ inválido (confira os dígitos).";
+  if (!/^[0-9A-Za-z.\-/ ]{0,20}$/.test((e.ie ?? "").trim())) return "Inscrição estadual inválida (só números, ou ISENTO; até 20 caracteres).";
   const tel = soDigitos(e.telefone);
   if (tel.length < 10 || tel.length > 11) return "Telefone inválido (DDD + número).";
   const cep = soDigitos(e.cep ?? "");
@@ -146,6 +149,7 @@ export async function solicitarContaCorporativa(entrada: Entrada): Promise<Resul
   const admin = createAdminClient();
   const razao = entrada.razaoSocial.trim();
   const cnpj = soDigitos(entrada.cnpj);
+  const ie = (entrada.ie ?? "").trim().toUpperCase() || null;
   const telefone = soDigitos(entrada.telefone);
   const end = endereco(entrada);
   if (await cnpjJaUsado(admin, cnpj)) {
@@ -163,7 +167,7 @@ export async function solicitarContaCorporativa(entrada: Entrada): Promise<Resul
       admin.from("profiles").select("id").eq("id", user.id).maybeSingle(),
       admin
         .from("customers")
-        .select("id, documento, telefone, cep, logradouro, numero, complemento, bairro, cidade, uf")
+        .select("id, documento, ie, telefone, cep, logradouro, numero, complemento, bairro, cidade, uf")
         .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
         .eq("auth_user_id", user.id)
         .maybeSingle(),
@@ -180,7 +184,7 @@ export async function solicitarContaCorporativa(entrada: Entrada): Promise<Resul
     }
     const { error: errUp } = await admin
       .from("customers")
-      .update({ documento: cnpj, telefone: cliente.telefone ?? telefone, ...end })
+      .update({ documento: cnpj, ie: ie ?? cliente.ie, telefone: cliente.telefone ?? telefone, ...end })
       .eq("id", cliente.id);
     if (errUp) {
       console.error("customers update corporativo:", errUp);
@@ -193,6 +197,7 @@ export async function solicitarContaCorporativa(entrada: Entrada): Promise<Resul
         .from("customers")
         .update({
           documento: cliente.documento,
+          ie: cliente.ie,
           telefone: cliente.telefone,
           cep: cliente.cep,
           logradouro: cliente.logradouro,
@@ -234,6 +239,7 @@ export async function solicitarContaCorporativa(entrada: Entrada): Promise<Resul
       email,
       telefone,
       documento: cnpj,
+      ie,
       ...end,
       tier: "bronze",
       points: 0,
