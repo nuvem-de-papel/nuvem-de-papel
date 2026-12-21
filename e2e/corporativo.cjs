@@ -77,9 +77,10 @@ async function conta() {
 }
 
 // preenche o form "Cadastrar empresa" (visitante: com comprador/e-mail/senha)
-async function preencherCadastro(form, { razao, cnpj, visitante, contato, email }) {
+async function preencherCadastro(form, { razao, cnpj, visitante, contato, email, ie }) {
   await form.getByLabel("Razão social").fill(razao);
   await form.getByLabel("CNPJ").fill(cnpj);
+  if (ie) await form.getByLabel("Inscrição estadual").fill(ie);
   // CEP primeiro: o blur busca o ViaCEP; depois os campos sao fixados a mao
   await form.getByLabel("CEP").fill("01310100");
   await form.getByLabel("Número").click();
@@ -112,7 +113,14 @@ async function main() {
     check("A0 visitante abre em \"Já tenho conta\"", (await abaEntrar.getAttribute("aria-selected")) === "true");
     await pc.getByRole("tab", { name: "Cadastrar" }).click();
     const form = pc.locator('form[aria-label="Cadastrar empresa"]');
-    await preencherCadastro(form, { razao: RAZAO, cnpj: CNPJ, visitante: true, contato: "Comprador E2E", email: EMAIL });
+    await preencherCadastro(form, { razao: RAZAO, cnpj: CNPJ, visitante: true, contato: "Comprador E2E", email: EMAIL, ie: "isento" });
+    // 21/12/2026: botao Cadastrar na mesma linha de Senha e Confirmar senha, a direita delas.
+    const posicao = await form.evaluate((f) => {
+      const conf = f.querySelectorAll(".corp-linha-senha > .conta-campo")[1].getBoundingClientRect();
+      const bot = f.querySelector(".corp-botao-cadastrar").getBoundingClientRect();
+      return { mesmaLinha: bot.top < conf.bottom && bot.bottom > conf.top, aDireita: bot.left >= conf.right };
+    });
+    check("A8 Cadastrar na linha da senha, a direita", posicao.mesmaLinha && posicao.aDireita, JSON.stringify(posicao));
     await form.locator('button[type="submit"]').click();
     const secao = pc.locator('section[aria-label="Situação da conta corporativa"]');
     await secao.waitFor({ timeout: 25000 });
@@ -133,12 +141,12 @@ async function main() {
     check("A5 login vira admin da empresa", buyer?.papel === "admin" && buyer?.ativo === true);
     const { data: cli } = await db
       .from("customers")
-      .select("documento, auth_user_id, cep, numero, cidade, uf")
+      .select("documento, ie, auth_user_id, cep, numero, cidade, uf")
       .eq("id", c1?.customer_id ?? "")
       .maybeSingle();
     check(
-      "A6 cadastro do cliente com CNPJ e endereco",
-      cli?.documento === CNPJ && cli?.auth_user_id === userId && cli?.cep === "01310100" && cli?.numero === "1000" && cli?.uf === "SP",
+      "A6 cadastro do cliente com CNPJ, inscricao estadual e endereco",
+      cli?.documento === CNPJ && cli?.ie === "ISENTO" && cli?.auth_user_id === userId && cli?.cep === "01310100" && cli?.numero === "1000" && cli?.uf === "SP",
       JSON.stringify(cli)
     );
     const { count: audA } = await db
@@ -177,12 +185,14 @@ async function main() {
     // D) gestao ve a conta ja ativa
     const ctxM = await browser.newContext();
     const pm = await ctxM.newPage();
-    await pm.goto(BASE + "/login", { waitUntil: "domcontentloaded" });
+    // 21/12/2026: load, para o React nao apagar os campos depois de preenchidos.
+    await pm.goto(BASE + "/login", { waitUntil: "load" });
     await pm.fill("#email", EMAIL_MASTER);
     await pm.fill("#senha", SENHA_MASTER);
     await pm.locator('button[type="submit"]').click();
     await pm.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 20000 });
-    await pm.goto(BASE + "/configuracoes/cadastro?tela=revenda", { waitUntil: "domcontentloaded" });
+    // load: o clique em Bloquear antes da hidratacao se perdia (21/12/2026).
+    await pm.goto(BASE + "/configuracoes/cadastro?tela=revenda", { waitUntil: "load" });
     const linha = pm.locator('[aria-label="Contas corporativas"] tr', { hasText: RAZAO });
     await linha.waitFor({ timeout: 20000 });
     const txtD = (await linha.innerText()).toLowerCase().replace(/\s+/g, " ");
@@ -252,13 +262,15 @@ async function main() {
     if (errCliH) throw errCliH;
     const ctxH = await browser.newContext();
     const ph = await ctxH.newPage();
-    await ph.goto(BASE + "/corporativo", { waitUntil: "domcontentloaded" });
+    await ph.goto(BASE + "/corporativo", { waitUntil: "load" });
     const fe = ph.locator('form[aria-label="Entrar na conta corporativa"]');
     await fe.getByLabel("E-mail ou CNPJ").fill(EMAIL_H);
     await fe.getByLabel("Senha", { exact: true }).fill(SENHA);
     await fe.locator('button[type="submit"]').click();
     const caixaH = ph.locator('[aria-label="Cadastro logado"]');
     await caixaH.waitFor({ timeout: 25000 });
+    // a entrada recarrega a pagina: preencher antes da hidratacao zerava os campos (21/12/2026).
+    await ph.waitForLoadState("load");
     const txtH = await caixaH.innerText();
     check("H1 tela diz com quem esta logado", txtH.includes("Cliente Logado E2E") && txtH.includes(EMAIL_H));
     const fh = ph.locator('form[aria-label="Cadastrar empresa"]');

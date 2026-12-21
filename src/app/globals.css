@@ -2416,6 +2416,8 @@ body:has(.admin-shell) .wchat { display: none; }
 .corp-form-cadastro { display: grid; gap: 14px; }
 .corp-linha { display: grid; gap: 12px 14px; }
 .corp-linha-1 { grid-template-columns: 2fr 1fr; }
+/* 21/12/2026: razao social menor, CNPJ e inscricao estadual na mesma linha. */
+.corp-linha-empresa { grid-template-columns: 2fr 1fr 1fr; }
 .corp-linha-2 { grid-template-columns: 1.1fr 2fr .8fr 1.3fr 1.3fr 1.5fr .6fr; }
 .corp-linha-3 { grid-template-columns: 1.4fr 1.6fr 1fr; }
 .corp-linha-cheia { grid-column: 1 / -1; margin: 0; }
@@ -2427,7 +2429,9 @@ body:has(.admin-shell) .wchat { display: none; }
 /* Senha e Confirmar com a largura do Telefone (mesmos 4fr da corp-linha-3)
    e o botao Cadastrar na mesma linha, com borda preta (21/11/2026). */
 .corp-linha-senha { grid-template-columns: 1fr 1fr 2fr; align-items: end; }
-.corp-acoes-senha { margin: 0; align-self: end; }
+/* 21/12/2026: o seletor com .corp-linha-senha vence o .conta-form-acoes { grid-column: 1 / -1 },
+   que vem depois e jogava o botao Cadastrar para a linha de baixo. */
+.corp-linha-senha > .corp-acoes-senha { grid-column: 3; margin: 0; align-self: end; }
 .corp-botao-cadastrar { border: 1.5px solid #000000; }
 /* Aba "Ja tenho conta": as duas caixas uma embaixo da outra, centralizadas e
    compactas - metade da largura de antes (~390px) e letra/espaco menores
@@ -2452,7 +2456,7 @@ body:has(.admin-shell) .wchat { display: none; }
 }
 .corp-fundo .corp-info p { color: #1f1f1f; }
 @media (max-width: 1100px) { .corp-linha-2 { grid-template-columns: 1fr 2fr 1fr; } }
-@media (max-width: 860px) { .corp-acesso { grid-template-columns: minmax(0, 1fr); } .corp-linha-senha { grid-template-columns: 1fr 1fr; } .corp-acoes-senha { grid-column: 1 / -1; } .corp-linha-1, .corp-linha-3 { grid-template-columns: minmax(0, 1fr); } .corp-linha-2 { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 860px) { .corp-acesso { grid-template-columns: minmax(0, 1fr); } .corp-linha-senha { grid-template-columns: 1fr 1fr; } .corp-linha-senha > .corp-acoes-senha { grid-column: 1 / -1; } .corp-linha-1, .corp-linha-empresa, .corp-linha-3 { grid-template-columns: minmax(0, 1fr); } .corp-linha-2 { grid-template-columns: 1fr 1fr; } }
 .conta-form-acoes { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .conta-botao { background: #E084AC; color: #FFFFFF; border: 0; border-radius: 10px; padding: 10px 18px; font-weight: 700; cursor: pointer; }
 .conta-botao:hover { background: #D06A97; }
