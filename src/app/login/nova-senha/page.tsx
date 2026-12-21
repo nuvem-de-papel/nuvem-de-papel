@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function NovaSenhaPage() {
   return (
-    <div className="fundo-rotativo" style={{ minHeight: "calc(100vh - 110px)" }}>
+    <div className="fundo-rotativo fundo-ate-rodape" style={{ minHeight: "calc(100vh - 110px)" }}>
       <CamadasFundo />
       <NovaSenhaForm />
     </div>

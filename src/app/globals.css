@@ -1601,6 +1601,11 @@ body:has(.admin-shell) .site-header {
   isolation: isolate;
   clip-path: inset(0);
 }
+/* 21/12/2026: nas telas de entrada (login, esqueci, nova senha, criar conta) a foto
+   encosta no rodape. Sem isto o marginTop 80 do Footer deixava uma faixa cinza no celular. */
+.fundo-ate-rodape + footer {
+  margin-top: 0 !important;
+}
 .fundo-rotativo-camadas {
   position: fixed;
   inset: 0;

@@ -18,7 +18,7 @@ export default async function CriarContaPage() {
   } = await supabase.auth.getUser();
   if (user) redirect("/conta");
   return (
-    <div className="fundo-rotativo" style={{ minHeight: "calc(100vh - 110px)" }}>
+    <div className="fundo-rotativo fundo-ate-rodape" style={{ minHeight: "calc(100vh - 110px)" }}>
       <CamadasFundo />
       <CadastroBasicoForm origem="conta" />
     </div>

@@ -181,7 +181,10 @@ async function login(page, email, senha) {
 
   // C) checkout: endereço novo, pix, salvar endereço
   await page.goto(BASE + "/checkout", { waitUntil: "domcontentloaded" });
-  check("C1 /checkout abre logado", (await page.locator('button:has-text("Confirmar pedido")').count()) > 0);
+  // 21/12/2026: o checkout monta o botao no navegador, depois do domcontentloaded.
+  // Contar na hora dava 0; agora espera o botao aparecer (ate 20s).
+  const botaoConfirmar = await page.locator('button:has-text("Confirmar pedido")').first().waitFor({ state: "visible", timeout: 20000 }).then(() => true, () => false);
+  check("C1 /checkout abre logado", botaoConfirmar);
   await page.fill('input[placeholder="Nome completo"]', "Comprador E2E");
   await page.fill('input[placeholder="00000-000"]', "01310-100");
   await page.fill('input[placeholder="123"]', "1000");

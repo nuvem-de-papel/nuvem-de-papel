@@ -260,7 +260,9 @@ const classes = (page) => page.evaluate(() => [...document.documentElement.class
     check("H9 chat leva ao guia", chat.link);
 
     // (G) painel administrativo sem os botoes
-    await page.goto(BASE + "/login", { waitUntil: "domcontentloaded" });
+    // 21/12/2026: espera o load. Com domcontentloaded o React ainda nao tinha assumido o
+    // formulario e apagava os campos, e o login dava "E-mail ou senha invalidos".
+    await page.goto(BASE + "/login", { waitUntil: "load" });
     await page.fill("#email", EMAIL_MASTER);
     await page.fill("#senha", SENHA_MASTER);
     await page.click('button[type="submit"]');
