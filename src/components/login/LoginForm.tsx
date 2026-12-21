@@ -243,7 +243,10 @@ export function LoginForm() {
           </button>
 
           <p style={{ fontSize: 12, color: "#000", textAlign: "center", margin: "18px 0 0" }}>
-            Ainda não tem conta? Ela é criada ao finalizar sua primeira compra.
+            Ainda não tem conta?{" "}
+            <a href="/conta/criar" style={{ color: "#000", fontWeight: 700, textDecoration: "underline" }}>
+              Criar minha conta
+            </a>
           </p>
         </form>
       </div>
