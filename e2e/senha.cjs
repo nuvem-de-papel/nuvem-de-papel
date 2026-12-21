@@ -109,6 +109,9 @@ async function linkFoiGerado(id) {
     await page.goto(BASE + "/login", { waitUntil: "load" });
     const link = page.getByRole("link", { name: "Esqueci minha senha" });
     check("A1 /login mostra Esqueci minha senha", await link.isVisible().catch(() => false));
+    // (A3, 20/12/2026) quem nao tem conta acha o cadastro pelo /login
+    const criarNoLogin = await page.getByRole("link", { name: "Criar minha conta" }).getAttribute("href").catch(() => null);
+    check("A3 /login leva a /conta/criar", criarNoLogin === "/conta/criar", criarNoLogin);
     await link.click();
     await page.waitForURL("**/login/esqueci", { timeout: 20000 });
     check("A2 link abre /login/esqueci", page.url().endsWith("/login/esqueci"), page.url());
