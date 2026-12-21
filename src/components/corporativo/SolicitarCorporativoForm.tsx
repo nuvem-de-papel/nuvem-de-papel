@@ -64,6 +64,7 @@ export function SolicitarCorporativoForm({ logadoComo }: { logadoComo: { nome: s
   const [modo, setModo] = useState<Modo>(logado ? "cadastrar" : "entrar");
   const [razaoSocial, setRazao] = useState("");
   const [cnpj, setCnpj] = useState("");
+  const [ie, setIe] = useState("");
   const [cep, setCep] = useState("");
   const [logradouro, setLogradouro] = useState("");
   const [numero, setNumero] = useState("");
@@ -121,6 +122,7 @@ export function SolicitarCorporativoForm({ logadoComo }: { logadoComo: { nome: s
       const r = await solicitarContaCorporativa({
         razaoSocial,
         cnpj,
+        ie,
         contato,
         email,
         telefone,
@@ -179,7 +181,7 @@ export function SolicitarCorporativoForm({ logadoComo }: { logadoComo: { nome: s
 
   const formCadastro = (
     <form className="corp-form-cadastro" onSubmit={enviar} aria-label="Cadastrar empresa">
-      <div className="corp-linha corp-linha-1">
+      <div className="corp-linha corp-linha-empresa">
         <label className="conta-campo">
           Razão social
           <input value={razaoSocial} onChange={(e) => setRazao(e.target.value)} maxLength={160} required />
@@ -193,6 +195,16 @@ export function SolicitarCorporativoForm({ logadoComo }: { logadoComo: { nome: s
             required
             aria-invalid={cnpjRuim}
             style={cnpjRuim ? { borderColor: "#B3261E" } : undefined}
+          />
+        </label>
+        {/* 21/12/2026 (pedido do Joaquim): inscricao estadual opcional, vai para customers.ie. */}
+        <label className="conta-campo">
+          Inscrição estadual
+          <input
+            value={ie}
+            onChange={(e) => setIe(e.target.value.replace(/[^0-9a-z.\-/ ]/gi, "").toUpperCase())}
+            maxLength={20}
+            placeholder="Número ou ISENTO"
           />
         </label>
       </div>
