@@ -163,7 +163,7 @@
     </svg>
     <h1>Nuvem de Papel<small>Mapa estrutural do sistema</small></h1>
     <span class="badge-gov">Documento de governança</span>
-    <span class="versao">v1.30 · atualizado em 19/12/2026</span>
+    <span class="versao">v1.32 · atualizado em 21/12/2026</span>
   </div>
   <p class="regra">
     <b>Regra:</b> este mapa é atualizado <b>sempre que houver mudança estrutural</b> — rota nova ou
@@ -508,6 +508,14 @@
           </ul>
         </div>
       </details>
+      <details class="nodo">
+        <summary><span class="seta"></span><span class="titulo">Feeds publicados</span></summary>
+        <div class="ramos">
+          <ul class="folhas">
+            <li><span class="rota">/api/produtos/feed-meta</span> <span class="folha-nome">Catálogo Meta / WhatsApp Business</span><span class="desc">CSV lido pelo Gerenciador de Comércio do Meta em horário agendado; o catálogo é ligado ao app WhatsApp Business. Só produto ativo e com saldo (regra do Joaquim, 21/12/2026). Um item por modelo (grade pelo item_group_id), só preço de varejo; fica de fora também item sem preço ou sem foto. Público, cache de 1 hora.</span></li>
+          </ul>
+        </div>
+      </details>
     </div>
   </details>
 
@@ -702,6 +710,7 @@
         <tr><th style="width:70px">Versão</th><th style="width:110px">Data</th><th>Mudança estrutural</th></tr>
       </thead>
       <tbody>
+        <tr><td class="v">v1.32</td><td>21/12/2026</td><td>Feed do catálogo do Meta para a loja do WhatsApp Business: rota pública /api/produtos/feed-meta (CSV: id, title, description, availability, condition, price, link, image_link, brand, item_group_id). Só produto ativo e com saldo (regra do Joaquim); um item por modelo, só varejo, sem item sem preço ou foto. products.ts ganha carregarItensVitrine (a vitrine continua juntando a grade nos cards). Sem migration. E2E feed-meta.cjs 13/13, grade.cjs 19/19.</td></tr>
         <tr><td class="v">v1.31</td><td>19/12/2026</td><td>Esqueci a senha com texto mais claro (decisão do Joaquim, opção 1): a tela continua sem dizer se o e-mail é cliente (OWASP/LGPD), avisa que o link chega em até 5 minutos e mostra "Criar minha conta" e "Falar no WhatsApp". Rota nova /conta/criar: o mesmo cadastro do checkout (Auth + customers), sem carrinho, volta para /conta; logado vai direto para /conta; audit cadastro.criado_na_conta. Sem migration. E2E senha.cjs 29/29, cadastro-basico-smoke-simple 26/26.</td></tr>
         <tr><td class="v">v1.30</td><td>19/12/2026</td><td>/email refeito como cliente completo (0064): tabelas email_accounts, email_account_access, email_folders e email_rules; email_messages ganha conta, pasta, estrela, rascunho, saída e lixo. Rotas novas /api/email/sync (cron diário da Vercel + VPS-A a cada 5 min) e /api/email/outlook/conectar e retorno (origem pública pelo cabeçalho Host). Anexos até 25 MB e 20 arquivos direto ao Storage. Acesso por conta com chave do master. E2E email-cliente.cjs 52/52, email-contas.cjs 44/44 (Gmail, Hotmail e acesso, com servidores falsos), email.cjs 17/17, acessibilidade 35/35; email-botoes.cjs saiu (tela antiga). pgTAP 0064_test.sql falhas = 0 no TESTE.</td></tr>
         <tr><td class="v">v1.29</td><td>18/12/2026</td><td>/email: botões Anexar (enviarManual e responder recebem FormData; validarAnexos em src/lib/email-anexos.ts: até 5 arquivos, 3 MB no total, sem executáveis; o nome vai também como texto anexoNome por causa dos acentos; cópia em email-attachments/enviados/&lt;id&gt;/), Baixar todos (action linksDosAnexos, URLs assinadas de 10 min; .zip STORE montado no navegador por src/lib/zip.ts, porque a Vercel corta corpo acima de 4,5 MB) e Apagar (action apagarMensagem: só recebidas; apaga anexos do Storage, depois a linha; audit email.apagado; a cópia da Hostinger fica). bodySizeLimit 4mb. RESEND_API_URL só para teste local (Resend falsa). Sem migration. E2E email-botoes.cjs 26/26 (sem Resend) e 32/32 (Resend falsa local); email 19/19; acessibilidade 35/35.</td></tr>
