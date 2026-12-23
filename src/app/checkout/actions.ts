@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
 import { checkoutAberto } from "@/lib/checkout";
+import { podeBoleto } from "@/lib/boleto";
 import { criarPreferencia, mpConfigurado } from "@/lib/mercadopago";
 import { beneficioClube } from "@/lib/clube";
 import { enviarEmail, templatePedidoCriado, codigoPedido } from "@/lib/email";
@@ -379,6 +380,12 @@ export async function finalizarCheckout(input: {
   if (!["pix", "cartao", "boleto"].includes(input.pagamento)) {
     return { ok: false, erro: "Forma de pagamento inválida." };
   }
+  // boleto so para pessoa juridica cadastrada (23/12/2026); o servidor
+  // decide, a tela so esconde a opcao
+  const boletoLiberado = await podeBoleto(user.id);
+  if (input.pagamento === "boleto" && !boletoLiberado) {
+    return { ok: false, erro: "Boleto disponível só para empresas cadastradas. Escolha Pix ou cartão." };
+  }
   if (!Array.isArray(input.itens) || input.itens.length === 0 || input.itens.length > 50) {
     return { ok: false, erro: "Carrinho vazio ou inválido." };
   }
@@ -699,6 +706,8 @@ export async function finalizarCheckout(input: {
       ],
       pagador: { email, name: snapshot.recipientName },
       total,
+      // sem boleto na pagina do Mercado Pago para quem nao e PJ
+      semBoleto: !boletoLiberado,
     });
     if (pref.ok) {
       initPoint = pref.initPoint;

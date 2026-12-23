@@ -26,6 +26,9 @@ export async function criarPreferencia(input: {
   itens: { title: string; unit_price: number; quantity: number; id: string }[];
   pagador: { email: string; name: string };
   total: number;
+  // true = a pagina do Mercado Pago nao oferece boleto (ticket) nem
+  // pagamento em lotérica/caixa (atm). Regra de 23/12/2026: boleto so PJ.
+  semBoleto?: boolean;
 }): Promise<ResultadoPref> {
   if (!mpConfigurado()) return { ok: false, motivo: "mp_ausente" };
 
@@ -42,6 +45,9 @@ export async function criarPreferencia(input: {
         payer: input.pagador,
         external_reference: input.pedidoId,
         statement_descriptor: "NUVEM DE PAPEL",
+        ...(input.semBoleto
+          ? { payment_methods: { excluded_payment_types: [{ id: "ticket" }, { id: "atm" }] } }
+          : {}),
         back_urls: {
           success: `${base}/conta/pedidos`,
           failure: `${base}/carrinho`,

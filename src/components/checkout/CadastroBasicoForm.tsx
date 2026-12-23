@@ -332,7 +332,7 @@ export function CadastroBasicoForm({ origem = "compra" }: { origem?: OrigemCadas
       >
         <h2 style={{ fontSize: 18, marginBottom: 8 }}>2 - Pagamento</h2>
         <p style={{ fontSize: 13.5, color: "var(--ink-soft)", marginBottom: 14 }}>
-          Assim que você se identificar, a entrega e o pagamento (Pix, cartão ou boleto) abrem nesta mesma tela.
+          Assim que você se identificar, a entrega e o pagamento (Pix ou cartão) abrem nesta mesma tela.
         </p>
         {itens.map((i) => (
           <div key={i.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 14, padding: "7px 0", borderBottom: "1px solid var(--border)" }}>
