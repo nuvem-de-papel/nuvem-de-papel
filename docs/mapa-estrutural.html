@@ -163,7 +163,7 @@
     </svg>
     <h1>Nuvem de Papel<small>Mapa estrutural do sistema</small></h1>
     <span class="badge-gov">Documento de governança</span>
-    <span class="versao">v1.32 · atualizado em 21/12/2026</span>
+    <span class="versao">v1.33 · atualizado em 23/12/2026</span>
   </div>
   <p class="regra">
     <b>Regra:</b> este mapa é atualizado <b>sempre que houver mudança estrutural</b> — rota nova ou
@@ -341,7 +341,7 @@
         <div class="ramos">
           <ul class="folhas">
             <li><span class="rota">/carrinho</span> <span class="folha-nome">Carrinho</span><span class="desc">recuperação de abandono (regras + envios, cron diário).</span></li>
-            <li><span class="rota">/checkout</span> <span class="folha-nome">Checkout</span><span class="desc">Pix/boleto/crédito via Mercado Pago; frete Correios por CEP (matriz local); retirada na loja.</span></li>
+            <li><span class="rota">/checkout</span> <span class="folha-nome">Checkout</span><span class="desc">Pix/boleto/crédito via Mercado Pago; frete em tempo real pela Frenet (Correios e transportadoras; tabela local de reserva se a Frenet falhar ou passar de 5 s); retirada na loja.</span></li>
             <li><span class="rota">/avaliar/[orderId]</span> <span class="folha-nome">Avaliar pedido</span></li>
           </ul>
         </div>
@@ -577,7 +577,7 @@
       <details class="nodo">
         <summary><span class="seta"></span><span class="titulo">Entregas e frete</span></summary>
         <div class="ramos"><ul class="folhas">
-          <li><span class="tabela">entregas</span> <span class="tabela">entrega_eventos</span> <span class="tabela">freight_tabelas</span> <span class="desc">matriz local de preços Correios (sem credencial).</span></li>
+          <li><span class="tabela">entregas</span> <span class="tabela">entrega_eventos</span> <span class="tabela">freight_tabelas</span> <span class="desc">matriz local de preços Correios: reserva quando a Frenet falha ou não está configurada.</span></li>
         </ul></div>
       </details>
       <details class="nodo">
@@ -611,7 +611,8 @@
     <div class="ramos">
       <ul class="folhas">
         <li><span class="folha-nome">Mercado Pago</span><span class="desc">Pix, boleto e crédito no checkout; webhook de status.</span></li>
-        <li><span class="folha-nome">Correios (PAC/SEDEX)</span><span class="desc">cotação de frete por CEP com matriz local de preços.</span></li>
+        <li><span class="folha-nome">Frenet</span><span class="desc">cotação de frete em tempo real (POST /shipping/quote, header token = FRENET_TOKEN, só no servidor): todos os serviços sem erro, caixa padrão 20x11x5 cm e 0,3 kg ou a embalagem de 1 unidade do cadastro. Timeout 5 s.</span></li>
+        <li><span class="folha-nome">Correios (PAC/SEDEX)</span><span class="desc">matriz local de preços por CEP, usada como reserva da Frenet.</span></li>
         <li><span class="folha-nome">Resend</span><span class="desc">e-mail transacional (pedidos, campanhas, recuperação) e recebimento do contato@ (Receiving + webhook).</span></li>
         <li><span class="folha-nome">Gmail e Hotmail/Outlook</span><span class="desc">contas externas no /email: Gmail por IMAP/SMTP com senha de app; Outlook por OAuth + Microsoft Graph (envio acima de 3 MB em partes).</span></li>
         <li><span class="folha-nome">Gemini (Google)</span><span class="desc">descrições de produto no catálogo e carta de insights — fila configurável.</span></li>
@@ -710,6 +711,7 @@
         <tr><th style="width:70px">Versão</th><th style="width:110px">Data</th><th>Mudança estrutural</th></tr>
       </thead>
       <tbody>
+        <tr><td class="v">v1.33</td><td>23/12/2026</td><td>Frete pela Frenet no checkout (src/lib/frete-frenet.ts): cotação em tempo real com o token da loja (FRENET_TOKEN), mostra todos os serviços sem erro (Correios, Jadlog...), caixa padrão 20x11x5 cm e 0,3 kg numa constante (CAIXA_PADRAO) ou a embalagem de 1 unidade de item_supplier_data. Se a Frenet falhar, demorar mais de 5 s ou não estiver configurada, volta a tabela freight_tabelas. A opção escolhida (id frenet-&lt;código&gt;) é recotada no servidor na confirmação; se sumiu, o pedido é recusado com aviso. audit_log guarda transportadora, serviço, prazo e fonte. Sem migration. E2E frete-frenet.cjs 19/19 (mock local na porta 3999), frete.cjs 13/13, f3 20/20, f4 32/32, f6 35/35, clube 24/24.</td></tr>
         <tr><td class="v">v1.32</td><td>21/12/2026</td><td>Feed do catálogo do Meta para a loja do WhatsApp Business: rota pública /api/produtos/feed-meta (CSV: id, title, description, availability, condition, price, link, image_link, brand, item_group_id). Só produto ativo e com saldo (regra do Joaquim); um item por modelo, só varejo, sem item sem preço ou foto. products.ts ganha carregarItensVitrine (a vitrine continua juntando a grade nos cards). Sem migration. E2E feed-meta.cjs 13/13, grade.cjs 19/19.</td></tr>
         <tr><td class="v">v1.31</td><td>19/12/2026</td><td>Esqueci a senha com texto mais claro (decisão do Joaquim, opção 1): a tela continua sem dizer se o e-mail é cliente (OWASP/LGPD), avisa que o link chega em até 5 minutos e mostra "Criar minha conta" e "Falar no WhatsApp". Rota nova /conta/criar: o mesmo cadastro do checkout (Auth + customers), sem carrinho, volta para /conta; logado vai direto para /conta; audit cadastro.criado_na_conta. Sem migration. E2E senha.cjs 29/29, cadastro-basico-smoke-simple 26/26.</td></tr>
         <tr><td class="v">v1.30</td><td>19/12/2026</td><td>/email refeito como cliente completo (0064): tabelas email_accounts, email_account_access, email_folders e email_rules; email_messages ganha conta, pasta, estrela, rascunho, saída e lixo. Rotas novas /api/email/sync (cron diário da Vercel + VPS-A a cada 5 min) e /api/email/outlook/conectar e retorno (origem pública pelo cabeçalho Host). Anexos até 25 MB e 20 arquivos direto ao Storage. Acesso por conta com chave do master. E2E email-cliente.cjs 52/52, email-contas.cjs 44/44 (Gmail, Hotmail e acesso, com servidores falsos), email.cjs 17/17, acessibilidade 35/35; email-botoes.cjs saiu (tela antiga). pgTAP 0064_test.sql falhas = 0 no TESTE.</td></tr>

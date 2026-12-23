@@ -4,7 +4,12 @@
  * Cobre: opções PAC/SEDEX vindas da TABELA (valor do servidor), escolha de
  * frete OBRIGATÓRIA (sem escolha não fecha), pedido com PAC grava
  * orders.frete + total com frete, retirada grava frete 0, e peso > 20 kg
- * mostra aviso fail-closed sem opções de frete. */
+ * mostra aviso fail-closed sem opções de frete.
+ * Frenet (23/12/2026): com FRENET_TOKEN no .env.local o checkout cota na
+ * Frenet de verdade. Para esta suíte cair na TABELA, o servidor do E2E sobe
+ * apontando a Frenet para a porta do mock (nada escuta lá fora da suíte
+ * frete-frenet.cjs, então a conexão é recusada na hora e entra a reserva):
+ *   PowerShell: $env:FRENET_API_URL="http://127.0.0.1:3999"; $env:FRENET_TOKEN="token-falso-e2e-frenet"; npm run start */
 const { chromium } = require("playwright-core");
 const { createClient } = require("@supabase/supabase-js");
 const fs = require("fs");
