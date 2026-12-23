@@ -42,7 +42,7 @@ const LINHA: Selo[] = [
 
 const FAIXA: Selo[] = [
   { icone: "cadeado", titulo: "Compra 100%", sub: "segura" },
-  { icone: "cartao", titulo: "Até 12x no cartão", sub: "ou Pix e boleto à vista" },
+  { icone: "cartao", titulo: "Até 12x no cartão", sub: "ou Pix à vista" },
   { icone: "caminhao", titulo: "Envio para", sub: "todo o Brasil" },
   { icone: "estrela", titulo: "Papelaria", sub: "com carinho" },
 ];

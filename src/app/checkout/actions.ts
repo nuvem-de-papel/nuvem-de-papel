@@ -5,9 +5,11 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
 import { checkoutAberto } from "@/lib/checkout";
+import { podeBoleto } from "@/lib/boleto";
 import { criarPreferencia, mpConfigurado } from "@/lib/mercadopago";
 import { beneficioClube } from "@/lib/clube";
 import { enviarEmail, templatePedidoCriado, codigoPedido } from "@/lib/email";
+import { CAIXA_PADRAO, cotarFrenet, frenetConfigurada, type VolumeFrete } from "@/lib/frete-frenet";
 
 // Finalização de compra (F3/F6). Regras de ouro:
 //  - preço/título NUNCA vêm do navegador: item_prices é lido aqui com o canal
@@ -32,7 +34,18 @@ export type ResultadoCheckout =
   | { ok: true; pedidoId: string; initPoint: string | null; aviso?: string }
   | { ok: false; erro: string };
 
-export type OpcaoFrete = { servico: "pac" | "sedex"; valor: number; prazo: number };
+// Opção de frete mostrada no checkout. id = "pac" | "sedex" (tabela de
+// reserva, 0028) ou "frenet-<codigo do serviço>" (cotação Frenet, 23/12/2026).
+// O navegador devolve só o id; valor e prazo são sempre recalculados aqui.
+export type OpcaoFrete = {
+  id: string;
+  nome: string;
+  transportadora: string;
+  servico: string;
+  valor: number;
+  prazo: number;
+  fonte: "frenet" | "tabela";
+};
 
 export type ResultadoCotacao =
   | { ok: true; opcoes: OpcaoFrete[]; peso: number; aviso: string | null }
@@ -42,19 +55,86 @@ function ehUuid(v: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 }
 
-// Peso do frete (0028): soma do peso BRUTO do item (item_fiscal_data, com
-// embalagem) x qty. Item sem peso cadastrado entra com 0,3 kg - o demo nao
-// tem pesos preenchidos e 0,3 kg e o minimo dos Correios (faixa 0.3 da
-// matriz). A tabela e lida no servidor: preco de frete NUNCA vem do
-// navegador, igual ao preco dos itens.
-const PESO_PADRAO_KG = 0.3;
+// id de frete aceito do navegador: retirada, tabela (pac/sedex) ou Frenet
+function idFreteValido(v: unknown): v is string {
+  return typeof v === "string" && /^(retirada|pac|sedex|frenet-[A-Za-z0-9_]{1,30})$/.test(v);
+}
 
-type CotacaoInterna = { peso: number; opcoes: OpcaoFrete[] } | { erro: string };
+function nomeOpcao(transportadora: string, servico: string): string {
+  return servico.toLowerCase().includes(transportadora.toLowerCase())
+    ? servico
+    : `${transportadora} ${servico}`;
+}
+
+// Peso do frete (0028): soma do peso BRUTO do item (item_fiscal_data, com
+// embalagem) x qty. Item sem peso cadastrado entra com o peso da caixa
+// padrão (0,3 kg, minimo dos Correios - faixa 0.3 da matriz). A tabela e
+// lida no servidor: preco de frete NUNCA vem do navegador, igual ao preco
+// dos itens.
+const PESO_PADRAO_KG = CAIXA_PADRAO.pesoKg;
+
+// Faixa de preço por quantidade: maior min_quantity <= qty; sem faixa
+// elegível, a menor disponível. Mesma regra no checkout e no valor
+// declarado da cotação.
+function precoDaFaixa(regras: { price: number; min_quantity: number }[], qty: number) {
+  const elegiveis = regras.filter((r) => r.min_quantity <= qty);
+  return elegiveis.length > 0
+    ? elegiveis.reduce((a, b) => (b.min_quantity > a.min_quantity ? b : a))
+    : regras.reduce((a, b) => (b.min_quantity < a.min_quantity ? b : a));
+}
+
+// canal de precificação: revenda ativa compra no atacado (F6)
+async function canalDoUsuario(
+  supabase: ReturnType<typeof createClient>,
+  userId: string
+): Promise<"varejo" | "atacado"> {
+  const { data: meuPerfil } = await supabase
+    .from("profiles")
+    .select("role, status")
+    .eq("id", userId)
+    .maybeSingle();
+  return meuPerfil?.status === "ativo" && meuPerfil.role === "revenda" ? "atacado" : "varejo";
+}
+
+// Valor declarado para a cotação Frenet (seguro): soma dos itens no preço do
+// canal, antes do desconto do Clube - igual ao subtotal do finalizarCheckout,
+// para a cotação da tela e a do servidor darem o mesmo valor.
+async function valorDosItens(
+  admin: ReturnType<typeof createAdminClient>,
+  porId: Map<string, number>,
+  canal: "varejo" | "atacado"
+): Promise<number> {
+  const agora = new Date().toISOString();
+  const { data } = await admin
+    .from("item_prices")
+    .select("item_id, price, min_quantity")
+    .eq("channel", canal)
+    .in("item_id", [...porId.keys()])
+    .lte("valid_from", agora)
+    .or(`valid_until.is.null,valid_until.gt.${agora}`);
+  const porItem = new Map<string, { price: number; min_quantity: number }[]>();
+  for (const p of data ?? []) {
+    const lista = porItem.get(p.item_id) ?? [];
+    lista.push({ price: Number(p.price), min_quantity: Number(p.min_quantity) });
+    porItem.set(p.item_id, lista);
+  }
+  let total = 0;
+  for (const [id, qty] of porId) {
+    const regras = porItem.get(id);
+    if (regras && regras.length > 0) total += precoDaFaixa(regras, qty).price * qty;
+  }
+  return Math.round(total * 100) / 100;
+}
+
+type CotacaoInterna =
+  | { peso: number; opcoes: OpcaoFrete[]; fonte: "frenet" | "tabela" }
+  | { erro: string };
 
 async function cotarInterno(
   admin: ReturnType<typeof createAdminClient>,
   cepDestino: string,
-  porId: Map<string, number>
+  porId: Map<string, number>,
+  valorDeclarado: number
 ): Promise<CotacaoInterna> {
   const digitos = String(cepDestino ?? "").replace(/\D/g, "");
   if (!/^\d{8}$/.test(digitos)) return { erro: "CEP de destino inválido." };
@@ -65,12 +145,13 @@ async function cotarInterno(
     .in("item_id", [...porId.keys()]);
   if (erroFisc) return { erro: "Não foi possível calcular o frete agora." };
 
-  const pesoPorItem = new Map<string, number>();
+  const pesoFiscal = new Map<string, number>();
   for (const f of fiscais ?? []) {
-    pesoPorItem.set(f.item_id, Number(f.weight_gross_kg ?? f.weight_kg ?? 0) || PESO_PADRAO_KG);
+    const p = Number(f.weight_gross_kg ?? f.weight_kg ?? 0);
+    if (Number.isFinite(p) && p > 0) pesoFiscal.set(f.item_id, p);
   }
   let peso = 0;
-  for (const [id, qty] of porId) peso += (pesoPorItem.get(id) ?? PESO_PADRAO_KG) * qty;
+  for (const [id, qty] of porId) peso += (pesoFiscal.get(id) ?? PESO_PADRAO_KG) * qty;
   peso = Math.max(PESO_PADRAO_KG, Math.round(peso * 100) / 100);
 
   // origem = CEP da loja (mesma fonte do importador scripts/importar-frete-correios.cjs)
@@ -82,7 +163,60 @@ async function cotarInterno(
   const origem = String(empresa?.endereco?.cep ?? "").replace(/\D/g, "");
   if (!/^\d{8}$/.test(origem)) return { erro: "CEP da loja não configurado para frete." };
 
-  // menor teto de faixa >= peso do pedido, por servico (regiao = 1o digito do CEP)
+  // 1) Frenet (tempo real). Medidas por produto: embalagem do cadastro
+  // (item_supplier_data.emb_*) quando é de UMA unidade (pack_qty vazio ou 1);
+  // senão, a caixa padrão. Peso: fiscal > embalagem > caixa padrão.
+  if (frenetConfigurada()) {
+    const { data: embs } = await admin
+      .from("item_supplier_data")
+      .select("item_id, pack_qty, emb_comprimento_cm, emb_altura_cm, emb_largura_cm, emb_peso_kg")
+      .in("item_id", [...porId.keys()]);
+    const embPorItem = new Map<string, { c: number; a: number; l: number; p: number }>();
+    for (const e of embs ?? []) {
+      if (embPorItem.has(e.item_id)) continue;
+      if (e.pack_qty != null && Number(e.pack_qty) > 1) continue;
+      const c = Number(e.emb_comprimento_cm ?? 0);
+      const a = Number(e.emb_altura_cm ?? 0);
+      const l = Number(e.emb_largura_cm ?? 0);
+      if (c > 0 && a > 0 && l > 0) embPorItem.set(e.item_id, { c, a, l, p: Number(e.emb_peso_kg ?? 0) });
+    }
+    const volumes: VolumeFrete[] = [...porId].map(([id, qty]) => {
+      const emb = embPorItem.get(id);
+      const pesoKg = pesoFiscal.get(id) ?? (emb && emb.p > 0 ? emb.p : CAIXA_PADRAO.pesoKg);
+      return {
+        sku: id,
+        pesoKg,
+        comprimentoCm: emb?.c ?? CAIXA_PADRAO.comprimentoCm,
+        alturaCm: emb?.a ?? CAIXA_PADRAO.alturaCm,
+        larguraCm: emb?.l ?? CAIXA_PADRAO.larguraCm,
+        qty,
+      };
+    });
+    const servicos = await cotarFrenet({
+      cepOrigem: origem,
+      cepDestino: digitos,
+      valorDeclarado,
+      volumes,
+    });
+    if (servicos) {
+      return {
+        peso,
+        fonte: "frenet",
+        opcoes: servicos.map((s) => ({
+          id: `frenet-${s.codigo}`,
+          nome: nomeOpcao(s.transportadora, s.servico),
+          transportadora: s.transportadora,
+          servico: s.servico,
+          valor: s.valor,
+          prazo: s.prazo,
+          fonte: "frenet" as const,
+        })),
+      };
+    }
+  }
+
+  // 2) reserva: tabela local (0028). Menor teto de faixa >= peso do pedido,
+  // por servico (regiao = 1o digito do CEP)
   const { data: linhas, error: erroTab } = await admin
     .from("freight_tabelas")
     .select("servico, valor, prazo_dias, peso_ate")
@@ -96,13 +230,24 @@ async function cotarInterno(
   const opcoes: OpcaoFrete[] = [];
   for (const svc of ["pac", "sedex"] as const) {
     const l = (linhas ?? []).find((x) => x.servico === svc);
-    if (l) opcoes.push({ servico: svc, valor: Number(l.valor), prazo: Number(l.prazo_dias) });
+    if (l) {
+      const servico = svc === "pac" ? "PAC" : "SEDEX";
+      opcoes.push({
+        id: svc,
+        nome: nomeOpcao("Correios", servico),
+        transportadora: "Correios",
+        servico,
+        valor: Number(l.valor),
+        prazo: Number(l.prazo_dias),
+        fonte: "tabela",
+      });
+    }
   }
-  return { peso, opcoes };
+  return { peso, opcoes, fonte: "tabela" };
 }
 
 // Cotação para o formulario do checkout: devolve so as opcoes DISPONIVEIS
-// (pac/sedex) - a UI sempre oferece "retirar na loja" (frete 0) por fora.
+// (Frenet ou tabela) - a UI sempre oferece "retirar na loja" (frete 0) por fora.
 export async function cotarFrete(input: {
   cep: string;
   itens: { item_id: string; qty: number }[];
@@ -126,14 +271,18 @@ export async function cotarFrete(input: {
     porId.set(i.item_id, (porId.get(i.item_id) ?? 0) + q);
   }
 
-  const cot = await cotarInterno(createAdminClient(), input.cep, porId);
+  const admin = createAdminClient();
+  const valorDeclarado = frenetConfigurada()
+    ? await valorDosItens(admin, porId, await canalDoUsuario(supabase, user.id))
+    : 0;
+  const cot = await cotarInterno(admin, input.cep, porId, valorDeclarado);
   if ("erro" in cot) return { ok: false, erro: cot.erro };
 
   let aviso: string | null = null;
   if (cot.opcoes.length === 0) {
     // distingue "peso acima de 20 kg" de "regiao sem linha na matriz"
     const digitos = input.cep.replace(/\D/g, "");
-    const { data: regiao } = await createAdminClient()
+    const { data: regiao } = await admin
       .from("freight_tabelas")
       .select("id")
       .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
@@ -208,16 +357,17 @@ export async function finalizarCheckout(input: {
   addressId?: string | null;
   endereco?: EnderecoInput | null;
   salvarEndereco?: boolean;
-  frete?: "pac" | "sedex" | "retirada" | null;
+  // "retirada", "pac"/"sedex" (tabela) ou "frenet-<codigo>" (Frenet)
+  frete?: string | null;
 }): Promise<ResultadoCheckout> {
   if (!checkoutAberto()) {
     return { ok: false, erro: "Checkout temporariamente indisponível." };
   }
-  // frete: so o TIPO e validado aqui (input barato); a exigencia de ESCOLHA
-  // fica no bloco 4.5, depois do endereco - assim endereco ruim responde
-  // "CEP invalido" antes de falar de frete. Valor nunca vem do navegador.
+  // frete: so o FORMATO do id e validado aqui (input barato); a exigencia de
+  // ESCOLHA fica no bloco 4.5, depois do endereco - assim endereco ruim
+  // responde "CEP invalido" antes de falar de frete. Valor nunca vem do navegador.
   const freteBruto = input.frete as unknown;
-  if (freteBruto != null && freteBruto !== "pac" && freteBruto !== "sedex" && freteBruto !== "retirada") {
+  if (freteBruto != null && !idFreteValido(freteBruto)) {
     return { ok: false, erro: "Opção de frete inválida." };
   }
 
@@ -229,6 +379,12 @@ export async function finalizarCheckout(input: {
 
   if (!["pix", "cartao", "boleto"].includes(input.pagamento)) {
     return { ok: false, erro: "Forma de pagamento inválida." };
+  }
+  // boleto so para pessoa juridica cadastrada (23/12/2026); o servidor
+  // decide, a tela so esconde a opcao
+  const boletoLiberado = await podeBoleto(user.id);
+  if (input.pagamento === "boleto" && !boletoLiberado) {
+    return { ok: false, erro: "Boleto disponível só para empresas cadastradas. Escolha Pix ou cartão." };
   }
   if (!Array.isArray(input.itens) || input.itens.length === 0 || input.itens.length > 50) {
     return { ok: false, erro: "Carrinho vazio ou inválido." };
@@ -246,13 +402,7 @@ export async function finalizarCheckout(input: {
   const admin = createAdminClient();
 
   // canal de precificação: revenda ativa compra no atacado (F6)
-  const { data: meuPerfil } = await supabase
-    .from("profiles")
-    .select("role, status")
-    .eq("id", user.id)
-    .maybeSingle();
-  const canal: "varejo" | "atacado" =
-    meuPerfil?.status === "ativo" && meuPerfil.role === "revenda" ? "atacado" : "varejo";
+  const canal = await canalDoUsuario(supabase, user.id);
 
   // 1) catálogo (ativo) + preços vigentes do canal — servidor manda
   const agora = new Date().toISOString();
@@ -299,11 +449,7 @@ export async function finalizarCheckout(input: {
       return { ok: false, erro: `Item sem preço de ${canal} configurado.` };
     }
     // faixa: maior min_quantity <= qty; fallback = menor faixa disponível
-    const elegiveis = regras.filter((r) => r.min_quantity <= qty);
-    const escolhida =
-      elegiveis.length > 0
-        ? elegiveis.reduce((a, b) => (b.min_quantity > a.min_quantity ? b : a))
-        : regras.reduce((a, b) => (b.min_quantity < a.min_quantity ? b : a));
+    const escolhida = precoDaFaixa(regras, qty);
     const cat = catalogo.get(itemId)!;
     const sub = escolhida.price * qty;
     linhas.push({
@@ -316,6 +462,9 @@ export async function finalizarCheckout(input: {
     });
     total += sub;
   }
+  // valor declarado da cotação Frenet: subtotal antes do Clube (o mesmo que
+  // valorDosItens calcula na tela)
+  const subtotalItens = Math.round(total * 100) / 100;
 
   // 1.1) beneficio do Clube (F7): assinante ativo ganha desconto sobre o
   // total - aplicado aqui no servidor (o navegador nunca manda o preco).
@@ -391,27 +540,35 @@ export async function finalizarCheckout(input: {
     revalidatePath("/checkout");
   }
 
-  // 4.5) frete (0028): recalculado AQUI com a mesma tabela do cotarFrete -
-  // o navegador manda so a modalidade escolhida, nunca o valor. Retirada = 0;
-  // pac/sedex fora da tabela (peso acima de 20 kg ou regiao sem linha) sao
-  // recusados fail-closed para nao vender com frete errado.
+  // 4.5) frete (0028 + Frenet 23/12/2026): recalculado AQUI com a mesma
+  // cotação do cotarFrete (Frenet; tabela se a Frenet falhar) - o navegador
+  // manda so o id da opção escolhida, nunca o valor. Retirada = 0; opção que
+  // não existe na cotação do servidor é recusada fail-closed para nao vender
+  // com frete errado.
   // Escolha e OBRIGATORIA: default silencioso "retirada" faria backoffice
   // marcar a entrega como retirada concluida (vendas/actions.ts EN-01).
   const freteServico = input.frete;
-  if (freteServico !== "pac" && freteServico !== "sedex" && freteServico !== "retirada") {
+  if (!idFreteValido(freteServico)) {
     return { ok: false, erro: "Escolha a modalidade de entrega (retirada na loja ou frete)." };
   }
   let freteValor = 0;
+  let freteOpcao: OpcaoFrete | null = null;
   if (freteServico !== "retirada") {
-    const cot = await cotarInterno(admin, snapshot.cep, porId);
+    const cot = await cotarInterno(admin, snapshot.cep, porId, subtotalItens);
     if ("erro" in cot) return { ok: false, erro: cot.erro };
-    const opcao = cot.opcoes.find((o) => o.servico === freteServico);
+    const opcao = cot.opcoes.find((o) => o.id === freteServico);
     if (!opcao) {
+      // a Frenet respondeu na tela e falhou agora (ou o contrário): a lista
+      // mudou e o cliente precisa escolher de novo
+      const mudou = cot.opcoes.length > 0;
       return {
         ok: false,
-        erro: "Não foi possível calcular o frete para este destino/peso. Escolha retirar na loja ou fale conosco.",
+        erro: mudou
+          ? "As opções de frete mudaram. Escolha a entrega de novo e confirme."
+          : "Não foi possível calcular o frete para este destino/peso. Escolha retirar na loja ou fale conosco.",
       };
     }
+    freteOpcao = opcao;
     freteValor = Math.round(opcao.valor * 100) / 100;
     total = Math.round((total + freteValor) * 100) / 100;
   }
@@ -512,7 +669,18 @@ export async function finalizarCheckout(input: {
       status: "aguardando_pagamento",
       total_amount: total,
       discount_amount: desconto,
-      frete: { modalidade: freteServico, valor: freteValor },
+      frete: {
+        modalidade: freteServico,
+        valor: freteValor,
+        ...(freteOpcao
+          ? {
+              transportadora: freteOpcao.transportadora,
+              servico: freteOpcao.servico,
+              prazo: freteOpcao.prazo,
+              fonte: freteOpcao.fonte,
+            }
+          : {}),
+      },
       payment_method: input.pagamento,
       customer_id: clienteRes.id,
       itens: linhas.length,
@@ -533,11 +701,13 @@ export async function finalizarCheckout(input: {
           : []),
         // frete como linha propria (0028): itens + frete - desconto = total
         ...(freteValor > 0
-          ? [{ title: `Frete ${freteServico.toUpperCase()}`, unit_price: freteValor, quantity: 1, id: "frete" }]
+          ? [{ title: `Frete ${freteOpcao?.nome ?? freteServico.toUpperCase()}`, unit_price: freteValor, quantity: 1, id: "frete" }]
           : []),
       ],
       pagador: { email, name: snapshot.recipientName },
       total,
+      // sem boleto na pagina do Mercado Pago para quem nao e PJ
+      semBoleto: !boletoLiberado,
     });
     if (pref.ok) {
       initPoint = pref.initPoint;
