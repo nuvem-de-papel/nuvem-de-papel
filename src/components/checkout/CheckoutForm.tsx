@@ -87,7 +87,8 @@ export function CheckoutForm({
   const [fretePendente, setFretePendente] = useState(false);
   // null = cliente ainda NAO escolheu. Default silencioso "retirada" faria
   // pedido de entrega nascer como retirada concluida no backoffice (EN-01).
-  const [freteEscolha, setFreteEscolha] = useState<"pac" | "sedex" | "retirada" | null>(null);
+  // valor = "retirada" ou o id da opção cotada ("pac", "sedex", "frenet-<codigo>")
+  const [freteEscolha, setFreteEscolha] = useState<string | null>(null);
 
   const cepSalvo = usarSalvo ? enderecos.find((e) => e.id === addressId)?.cep ?? "" : "";
   const cepEfetivo = (usarSalvo ? cepSalvo : cep).replace(/\D/g, "");
@@ -118,7 +119,7 @@ export function CheckoutForm({
         setFreteAviso(r.aviso);
         setFreteEscolha((atual) => {
           if (atual === "retirada") return "retirada";
-          if (atual && r.opcoes.some((o) => o.servico === atual)) return atual;
+          if (atual && r.opcoes.some((o) => o.id === atual)) return atual;
           return null;
         });
       })
@@ -321,7 +322,7 @@ export function CheckoutForm({
           <section style={CARD} data-testid="entrega-frete">
             <h2 style={{ fontSize: 18, marginBottom: 6 }}>Entrega</h2>
             <p style={{ fontSize: 12.5, color: "var(--ink-soft)", margin: "0 0 14px" }}>
-              Prazo e valor calculados pela tabela dos Correios para o CEP informado.
+              Valor e prazo calculados para o CEP informado (Correios e transportadoras).
             </p>
 
             {cepEfetivo.length !== 8 && (
@@ -376,28 +377,30 @@ export function CheckoutForm({
 
                 {freteOpcoes.map((op) => (
                   <label
-                    key={op.servico}
+                    key={op.id}
                     style={{
                       display: "flex",
                       gap: 10,
                       alignItems: "center",
                       padding: "12px 14px",
-                      border: `1.5px solid ${freteEscolha === op.servico ? "var(--pink-600)" : "var(--border)"}`,
+                      border: `1.5px solid ${freteEscolha === op.id ? "var(--pink-600)" : "var(--border)"}`,
                       borderRadius: 12,
                       cursor: "pointer",
-                      background: freteEscolha === op.servico ? "var(--pink-100)" : "transparent",
+                      background: freteEscolha === op.id ? "var(--pink-100)" : "transparent",
                     }}
                   >
                     <input
                       type="radio"
                       name="frete"
-                      checked={freteEscolha === op.servico}
-                      onChange={() => setFreteEscolha(op.servico)}
+                      checked={freteEscolha === op.id}
+                      onChange={() => setFreteEscolha(op.id)}
                     />
                     <span style={{ flex: 1 }}>
-                      <strong style={{ fontSize: 14.5 }}>{op.servico === "pac" ? "PAC" : "SEDEX"}</strong>
+                      <strong style={{ fontSize: 14.5 }}>{op.nome}</strong>
                       <span style={{ display: "block", fontSize: 12.5, color: "var(--ink-soft)" }}>
-                        até {op.prazo} {op.prazo === 1 ? "dia útil" : "dias úteis"}
+                        {op.prazo > 0
+                          ? `até ${op.prazo} ${op.prazo === 1 ? "dia útil" : "dias úteis"}`
+                          : "prazo informado na confirmação"}
                       </span>
                     </span>
                     <span style={{ fontWeight: 700, fontSize: 15 }}>{brl(op.valor)}</span>
@@ -469,7 +472,7 @@ export function CheckoutForm({
               {freteEscolha
                 ? freteEscolha === "retirada"
                   ? "(retirada)"
-                  : `(${freteEscolha.toUpperCase()})`
+                  : `(${freteOpcoes.find((o) => o.id === freteEscolha)?.nome ?? "frete"})`
                 : "(a escolher)"}
             </span>
             <span style={{ fontWeight: 600, whiteSpace: "nowrap" }}>
@@ -477,7 +480,7 @@ export function CheckoutForm({
                 ? "—"
                 : freteEscolha === "retirada"
                   ? "Grátis"
-                  : brl(freteOpcoes.find((o) => o.servico === freteEscolha)?.valor ?? 0)}
+                  : brl(freteOpcoes.find((o) => o.id === freteEscolha)?.valor ?? 0)}
             </span>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", marginTop: 16, alignItems: "baseline" }}>
@@ -486,7 +489,7 @@ export function CheckoutForm({
               {brl(
                 totalValor +
                   (freteEscolha && freteEscolha !== "retirada"
-                    ? freteOpcoes.find((o) => o.servico === freteEscolha)?.valor ?? 0
+                    ? freteOpcoes.find((o) => o.id === freteEscolha)?.valor ?? 0
                     : 0)
               )}
             </span>
