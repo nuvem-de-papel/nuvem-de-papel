@@ -168,7 +168,7 @@ const EMITENTE: ConsoleEmitente = {
   razao: "CR Comércio e Exportação LTDA",
   fantasia: "Nuvem de Papel",
   cnpj: "49.163.008/0001-68",
-  endereco: "Travessa Colonial, 56 – Jardim Algodoal – Piracicaba/SP – CEP 13405-404",
+  endereco: "Travessa Adelino Berto, 26 – Vila Rezende – Piracicaba/SP – CEP 13405-363",
   email: "contato@nuvemdepapel.com.br",
 };
 

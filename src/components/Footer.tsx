@@ -2,12 +2,13 @@
 
 const WHATSAPP_URL = "https://wa.me/5519993631145";
 const MAPS_URL =
-  "https://www.google.com/maps/search/?api=1&query=Travessa+Colonial+56+Jardim+Algodoal+Piracicaba+SP+13405-404";
+  "https://www.google.com/maps/search/?api=1&query=Travessa+Adelino+Berto+26+Vila+Rezende+Piracicaba+SP+13405-363";
 
 const socialLinks = [
-  { href: "https://www.instagram.com/", label: "Instagram", icon: "M12 2.2c3.2 0 3.6 0 4.9.1 1.2.1 1.8.2 2.2.4.6.2 1 .5 1.4.9.4.4.7.8.9 1.4.2.4.4 1 .4 2.2.1 1.3.1 1.7.1 4.9s0 3.6-.1 4.9c-.1 1.2-.2 1.8-.4 2.2-.2.6-.5 1-.9 1.4-.4.4-.8.7-1.4.9-.4.2-1 .4-2.2.4-1.3.1-1.7.1-4.9.1s-3.6 0-4.9-.1c-1.2-.1-1.8-.2-2.2-.4-.6-.2-1-.5-1.4-.9-.4-.4-.7-.8-.9-1.4-.2-.4-.4-1-.4-2.2C2.2 15.6 2.2 15.2 2.2 12s0-3.6.1-4.9c.1-1.2.2-1.8.4-2.2.2-.6.5-1 .9-1.4.4-.4.8-.7 1.4-.9.4-.2 1-.4 2.2-.4C8.4 2.2 8.8 2.2 12 2.2zm0 1.8c-3.1 0-3.5 0-4.8.1-1.1.1-1.5.2-1.9.3-.5.2-.8.4-1.1.7-.3.3-.5.6-.7 1.1-.1.4-.3.8-.3 1.9-.1 1.3-.1 1.7-.1 4.8s0 3.5.1 4.8c.1 1.1.2 1.5.3 1.9.2.5.4.8.7 1.1.3.3.6.5 1.1.7.4.1.8.3 1.9.3 1.3.1 1.7.1 4.8.1s3.5 0 4.8-.1c1.1-.1 1.5-.2 1.9-.3.5-.2.8-.4 1.1-.7.3-.3.5-.6.7-1.1.1-.4.3-.8.3-1.9.1-1.3.1-1.7.1-4.8s0-3.5-.1-4.8c-.1-1.1-.2-1.5-.3-1.9-.2-.5-.4-.8-.7-1.1-.3-.3-.6-.5-1.1-.7-.4-.1-.8-.3-1.9-.3-1.3-.1-1.7-.1-4.8-.1zm0 3.1a4.9 4.9 0 1 1 0 9.8 4.9 4.9 0 0 1 0-9.8zm0 1.8a3.1 3.1 0 1 0 0 6.2 3.1 3.1 0 0 0 0-6.2zm5.1-2.1a1.1 1.1 0 1 1 0 2.3 1.1 1.1 0 0 1 0-2.3z" },
-  { href: "https://www.facebook.com/", label: "Facebook", icon: "M13.5 21v-7h2.4l.4-2.8h-2.8V9.4c0-.8.2-1.4 1.4-1.4h1.5V5.5c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2.1H8v2.8h2.5V21h3z" },
-  { href: "https://www.youtube.com/", label: "YouTube", icon: "M21.6 7.2c-.2-.9-.9-1.6-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4c-.9.2-1.6.9-1.8 1.8C2 8.8 2 12 2 12s0 3.2.4 4.8c.2.9.9 1.6 1.8 1.8 1.6.4 7.8.4 7.8.4s6.2 0 7.8-.4c.9-.2 1.6-.9 1.8-1.8.4-1.6.4-4.8.4-4.8s0-3.2-.4-4.8zM10 15.2V8.8l5.2 3.2-5.2 3.2z" },
+  { href: "https://www.instagram.com/nuvemdepapel_papelaria10/", label: "Instagram", icon: "M12 2.2c3.2 0 3.6 0 4.9.1 1.2.1 1.8.2 2.2.4.6.2 1 .5 1.4.9.4.4.7.8.9 1.4.2.4.4 1 .4 2.2.1 1.3.1 1.7.1 4.9s0 3.6-.1 4.9c-.1 1.2-.2 1.8-.4 2.2-.2.6-.5 1-.9 1.4-.4.4-.8.7-1.4.9-.4.2-1 .4-2.2.4-1.3.1-1.7.1-4.9.1s-3.6 0-4.9-.1c-1.2-.1-1.8-.2-2.2-.4-.6-.2-1-.5-1.4-.9-.4-.4-.7-.8-.9-1.4-.2-.4-.4-1-.4-2.2C2.2 15.6 2.2 15.2 2.2 12s0-3.6.1-4.9c.1-1.2.2-1.8.4-2.2.2-.6.5-1 .9-1.4.4-.4.8-.7 1.4-.9.4-.2 1-.4 2.2-.4C8.4 2.2 8.8 2.2 12 2.2zm0 1.8c-3.1 0-3.5 0-4.8.1-1.1.1-1.5.2-1.9.3-.5.2-.8.4-1.1.7-.3.3-.5.6-.7 1.1-.1.4-.3.8-.3 1.9-.1 1.3-.1 1.7-.1 4.8s0 3.5.1 4.8c.1 1.1.2 1.5.3 1.9.2.5.4.8.7 1.1.3.3.6.5 1.1.7.4.1.8.3 1.9.3 1.3.1 1.7.1 4.8.1s3.5 0 4.8-.1c1.1-.1 1.5-.2 1.9-.3.5-.2.8-.4 1.1-.7.3-.3.5-.6.7-1.1.1-.4.3-.8.3-1.9.1-1.3.1-1.7.1-4.8s0-3.5-.1-4.8c-.1-1.1-.2-1.5-.3-1.9-.2-.5-.4-.8-.7-1.1-.3-.3-.6-.5-1.1-.7-.4-.1-.8-.3-1.9-.3-1.3-.1-1.7-.1-4.8-.1zm0 3.1a4.9 4.9 0 1 1 0 9.8 4.9 4.9 0 0 1 0-9.8zm0 1.8a3.1 3.1 0 1 0 0 6.2 3.1 3.1 0 0 0 0-6.2zm5.1-2.1a1.1 1.1 0 1 1 0 2.3 1.1 1.1 0 0 1 0-2.3z" },
+  { href: "https://www.facebook.com/profile.php?id=61596818886747", label: "Facebook", icon: "M13.5 21v-7h2.4l.4-2.8h-2.8V9.4c0-.8.2-1.4 1.4-1.4h1.5V5.5c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2.1H8v2.8h2.5V21h3z" },
+  // 23/12/2026: YouTube escondido ate o cliente mandar o link do canal.
+  // { href: "https://www.youtube.com/", label: "YouTube", icon: "M21.6 7.2c-.2-.9-.9-1.6-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4c-.9.2-1.6.9-1.8 1.8C2 8.8 2 12 2 12s0 3.2.4 4.8c.2.9.9 1.6 1.8 1.8 1.6.4 7.8.4 7.8.4s6.2 0 7.8-.4c.9-.2 1.6-.9 1.8-1.8.4-1.6.4-4.8.4-4.8s0-3.2-.4-4.8zM10 15.2V8.8l5.2 3.2-5.2 3.2z" },
 ];
 
 const iconProps = {
@@ -166,8 +167,10 @@ export function Footer() {
           <a href="/" aria-label="Nuvem de Papel - início" style={{ display: "inline-flex", alignItems: "center", gap: 10, marginBottom: 12, textDecoration: "none" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo/nuvem-de-papel.png" alt="" style={{ height: 48, width: "auto" }} />
-            <span className="display" style={{ fontSize: 18, color: "#FFFFFF" }}>
-              Nuvem de Papel
+            {/* 23/12/2026: "Papelaria" embaixo do nome, igual ao topo */}
+            <span className="marca marca-rodape">
+              <span className="marca-nome">Nuvem de Papel</span>
+              <span className="marca-sub">Papelaria</span>
             </span>
           </a>
           <p style={{ margin: 0, fontStyle: "italic", color: "#FC99D3", fontSize: 14 }}>
@@ -183,15 +186,16 @@ export function Footer() {
             Institucional
           </h4>
           <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 10 }}>
-            <li>Sobre nós</li>
-            <li>Trabalhe conosco</li>
-            <li>Blog</li>
-            <li>Central de ajuda</li>
+            {/* 23/12/2026: ordem pedida pelo Joaquim; Trabalhe conosco por ultimo */}
+            <li><a href="/sobre" style={{ color: "inherit" }}>Sobre nós</a></li>
+            <li><a href="/blog" style={{ color: "inherit" }}>Blog</a></li>
+            <li><a href="/ajuda" style={{ color: "inherit" }}>Central de ajuda</a></li>
             <li>
               <a href="/como-navegar" style={{ color: "inherit" }}>Como navegar no site</a>
             </li>
-            <li>Trocas e devoluções</li>
-            <li>Rastrear pedido</li>
+            <li><a href="/ajuda#trocas" style={{ color: "inherit" }}>Trocas e devoluções</a></li>
+            <li><a href="/conta/pedidos" style={{ color: "inherit" }}>Rastrear pedido</a></li>
+            <li>Trabalhe conosco</li>
           </ul>
         </div>
 
@@ -200,9 +204,9 @@ export function Footer() {
             Endereço Comercial
           </h4>
           <p style={{ margin: 0, lineHeight: 1.6 }}>
-            Travessa Colonial, 56 – Jardim Algodoal
+            Travessa Adelino Berto, 26 – Vila Rezende
             <br />
-            Piracicaba - SP – Brasil – CEP 13405-404
+            Piracicaba - SP – Brasil – CEP 13405-363
           </p>
           <a
             href={MAPS_URL}
@@ -229,14 +233,6 @@ export function Footer() {
             Ver no Google Maps
           </a>
 
-          <h4 style={{ color: "#FFFFFF", fontSize: 15, fontWeight: 700, margin: "22px 0 14px" }}>
-            Depósito e Expedição
-          </h4>
-          <p style={{ margin: 0, lineHeight: 1.6 }}>
-            Travessa Adelino Berto, 26 – Vila Rezende
-            <br />
-            Piracicaba - SP – Brasil – CEP 13405-363
-          </p>
         </div>
 
         <div>
