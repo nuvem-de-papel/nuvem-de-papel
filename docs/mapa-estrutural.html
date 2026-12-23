@@ -163,7 +163,7 @@
     </svg>
     <h1>Nuvem de Papel<small>Mapa estrutural do sistema</small></h1>
     <span class="badge-gov">Documento de governança</span>
-    <span class="versao">v1.34 · atualizado em 23/12/2026</span>
+    <span class="versao">v1.35 · atualizado em 23/12/2026</span>
   </div>
   <p class="regra">
     <b>Regra:</b> este mapa é atualizado <b>sempre que houver mudança estrutural</b> — rota nova ou
@@ -331,6 +331,9 @@
             <li><span class="rota">/produtos/[sku]</span> <span class="folha-nome">Página do produto</span><span class="desc">grade: seletor de cor/modelo das variantes via <code>?v=SKU</code>, galeria do principal, “Combina com”.</span></li>
             <li><span class="rota">/publicacoes</span> <span class="folha-nome">Publicações</span></li>
             <li><span class="rota">/clube</span> <span class="folha-nome">Clube de assinantes</span><span class="desc">planos, checkout de assinatura e painel da conta.</span></li>
+            <li><span class="rota">/sobre</span> <span class="folha-nome">Sobre nós</span><span class="desc">Quem somos e Nossa missão (textos dos destaques do Instagram), endereço comercial e redes sociais.</span></li>
+            <li><span class="rota">/blog</span> <span class="folha-nome">Blog</span><span class="desc">lista dos artigos; artigos no código em src/lib/blog.ts (sem banco), página /blog/[slug] gerada no build.</span></li>
+            <li><span class="rota">/ajuda</span> <span class="folha-nome">Central de ajuda</span><span class="desc">perguntas por grupo (Produtos, Pedidos e pagamento, Entrega e frete, Trocas e devoluções), resposta abre no clique.</span></li>
             <li><span class="rota">/como-navegar</span> <span class="folha-nome">Guia de navegacao</span><span class="desc">perguntas e respostas curtas para usar a loja, escritas para o VLibras ler bem (link no rodape, no painel de acessibilidade e no atendimento).</span></li>
             <li><span class="rota">/seja-revenda</span> <span class="folha-nome">Seja revenda</span></li>
           </ul>
@@ -711,6 +714,7 @@
         <tr><th style="width:70px">Versão</th><th style="width:110px">Data</th><th>Mudança estrutural</th></tr>
       </thead>
       <tbody>
+        <tr><td class="v">v1.35</td><td>23/12/2026</td><td>Endereço comercial único: Travessa Adelino Berto, 26 – Vila Rezende – CEP 13405-363 (rodapé, Google Maps e console de vendas); sai a Travessa Colonial e o bloco Depósito e Expedição. Rodapé com "Papelaria" sob o nome (igual ao topo), menu Institucional com links e Trabalhe conosco por último; Instagram e Facebook da loja no rodapé e no flutuante, YouTube escondido até ter o link. Sem tarja branca acima do rodapé nas páginas com foto de fundo. Rotas novas /sobre, /blog (3 artigos) e /ajuda. Sem migration. E2E novo institucional.cjs 12/12 (no npm run e2e), acessibilidade 35/35, f3 20/20.</td></tr>
         <tr><td class="v">v1.34</td><td>23/12/2026</td><td>Boleto só para pessoa jurídica cadastrada (regra do Joaquim): src/lib/boleto.ts (podeBoleto) libera o boleto só para login ligado a corporate_buyers ativo de corporate_accounts com status ativa; erro na leitura = sem boleto. O /checkout esconde a opção para os demais, a server action recusa boleto de quem não pode ("Boleto disponível só para empresas cadastradas") e a preferência do Mercado Pago exclui ticket e atm. Selo da loja e cadastro do checkout sem "boleto". Pedido corporativo do /corporativo não muda. Sem migration. E2E novo boleto-pj.cjs 11/11 (no npm run e2e), frete 13/13, frete-frenet 19/19, f3 20/20, f4 32/32, f6 35/35, clube 24/24, corporativo 24/24.</td></tr>
         <tr><td class="v">v1.33</td><td>23/12/2026</td><td>Frete pela Frenet no checkout (src/lib/frete-frenet.ts): cotação em tempo real com o token da loja (FRENET_TOKEN), mostra todos os serviços sem erro (Correios, Jadlog...), caixa padrão 20x11x5 cm e 0,3 kg numa constante (CAIXA_PADRAO) ou a embalagem de 1 unidade de item_supplier_data. Se a Frenet falhar, demorar mais de 5 s ou não estiver configurada, volta a tabela freight_tabelas. A opção escolhida (id frenet-&lt;código&gt;) é recotada no servidor na confirmação; se sumiu, o pedido é recusado com aviso. audit_log guarda transportadora, serviço, prazo e fonte. Sem migration. E2E frete-frenet.cjs 19/19 (mock local na porta 3999), frete.cjs 13/13, f3 20/20, f4 32/32, f6 35/35, clube 24/24.</td></tr>
         <tr><td class="v">v1.32</td><td>21/12/2026</td><td>Feed do catálogo do Meta para a loja do WhatsApp Business: rota pública /api/produtos/feed-meta (CSV: id, title, description, availability, condition, price, link, image_link, brand, item_group_id). Só produto ativo e com saldo (regra do Joaquim); um item por modelo, só varejo, sem item sem preço ou foto. products.ts ganha carregarItensVitrine (a vitrine continua juntando a grade nos cards). Sem migration. E2E feed-meta.cjs 13/13, grade.cjs 19/19.</td></tr>
