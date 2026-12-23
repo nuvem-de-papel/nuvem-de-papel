@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { checkoutAberto } from "@/lib/checkout";
+import { podeBoleto } from "@/lib/boleto";
 import { CheckoutForm } from "@/components/checkout/CheckoutForm";
 import { CadastroBasicoForm } from "@/components/checkout/CadastroBasicoForm";
 
@@ -62,12 +63,13 @@ export default async function CheckoutPage() {
     );
   }
 
-  const [{ data: enderecos }, { data: perfil }] = await Promise.all([
+  const [{ data: enderecos }, { data: perfil }, boleto] = await Promise.all([
     supabase
       .from("addresses")
       .select("id, recipient_name, cep, logradouro, numero, complemento, bairro, cidade, uf")
       .order("created_at", { ascending: false }),
     supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle(),
+    podeBoleto(user.id),
   ]);
 
   return (
@@ -75,6 +77,7 @@ export default async function CheckoutPage() {
       enderecos={(enderecos ?? []) as EnderecoSalvo[]}
       nomePadrao={perfil?.full_name ?? (user.user_metadata?.full_name as string | undefined) ?? ""}
       email={user.email ?? ""}
+      boleto={boleto}
     />
   );
 }

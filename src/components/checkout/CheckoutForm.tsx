@@ -55,10 +55,13 @@ export function CheckoutForm({
   enderecos,
   nomePadrao,
   email,
+  boleto = false,
 }: {
   enderecos: EnderecoSalvo[];
   nomePadrao: string;
   email: string;
+  // boleto so para pessoa juridica cadastrada (23/12/2026)
+  boleto?: boolean;
 }) {
   const { itens, totalValor, clear } = useCart();
   const [pendente, startTransition] = useTransition();
@@ -425,7 +428,7 @@ export function CheckoutForm({
               {[
                 { id: "pix", label: "Pix", desc: "Aprovação imediata" },
                 { id: "cartao", label: "Cartão de crédito", desc: "Parcelamento conforme regra da operadora" },
-                { id: "boleto", label: "Boleto", desc: "Compensação em até 2 dias úteis" },
+                ...(boleto ? [{ id: "boleto", label: "Boleto", desc: "Compensação em até 2 dias úteis" }] : []),
               ].map((op) => (
                 <label
                   key={op.id}
