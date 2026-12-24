@@ -128,6 +128,22 @@ async function main() {
     const cnpjReload = await page.inputValue("#ct-emp-cnpj");
     check("F5 reload mostra a emitente persistida", cnpjReload.replace(/\D/g, "") === CNPJ_OK, cnpjReload);
 
+    // 0065: endereco de expedicao (origem do frete) separado do fiscal.
+    // Salvar a empresa pela tela nao pode apagar nem trocar a expedicao.
+    const expAntes = String(empAntes?.endereco_expedicao?.cep ?? "");
+    const { data: empExp } = await admin
+      .from("tenant_company")
+      .select("endereco, endereco_expedicao")
+      .eq("tenant_id", TENANT)
+      .maybeSingle();
+    check(
+      "F5b salvar a empresa mantem o endereco de expedicao",
+      String(empExp?.endereco_expedicao?.cep ?? "") === expAntes,
+      `expedicao ${empExp?.endereco_expedicao?.cep ?? "vazio"} | fiscal ${empExp?.endereco?.cep ?? "vazio"}`
+    );
+    const expTela = await page.inputValue("#ct-exp-cep");
+    check("F5c tela mostra o CEP de expedicao", expTela.replace(/\D/g, "") === expAntes, expTela || "vazio");
+
     // produtos: tela abre com a lista real do banco
     await page.goto(BASE + "/configuracoes/cadastro?tela=produto", { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "Cadastro de produto" }).waitFor({ timeout: 15000 });

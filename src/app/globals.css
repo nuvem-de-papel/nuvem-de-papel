@@ -1606,6 +1606,12 @@ body:has(.admin-shell) .site-header {
 .fundo-ate-rodape + footer {
   margin-top: 0 !important;
 }
+/* 23/12/2026: tarja branca acima do rodape (print do Joaquim na Home). Toda pagina
+   que termina na foto de fundo (Home, /produtos, /corporativo) encosta no rodape. */
+.fundo-rotativo + footer,
+main:has(> .fundo-rotativo:last-child) + footer {
+  margin-top: 0 !important;
+}
 .fundo-rotativo-camadas {
   position: fixed;
   inset: 0;
@@ -1939,6 +1945,14 @@ body:has(.admin-shell) .site-header {
   color: #3D3D3D;
   opacity: 0.75;
   margin-top: 3px;
+}
+/* 23/12/2026: mesma marca do topo no rodape escuro, em branco */
+.marca-rodape .marca-nome {
+  color: #FFFFFF;
+  font-size: 18px;
+}
+.marca-rodape .marca-sub {
+  color: #FFFFFF;
 }
 body:has(.admin-shell) .logo-home {
   pointer-events: none;
@@ -2717,6 +2731,22 @@ body:has(.admin-shell) [vw] { display: none !important; }
   .guia-navegar h1 { font-size: 24px; }
   .guia-topico h2 { font-size: 19px; }
 }
+
+/* Sobre nos, Blog e Central de ajuda (23/12/2026): mesmo cartao do guia. */
+.guia-navegar h2 { margin: 22px 0 10px; color: #073B4C; font-size: 22px; }
+.guia-topico h2 { margin-top: 0; }
+.blog-lista { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 18px; }
+.blog-card { padding: 18px; border: 1px solid #E0E0E0; border-radius: 14px; background: #FAFAFA; }
+.blog-card h2 { margin: 6px 0 4px; font-size: 21px; }
+.blog-capa {
+  height: 110px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  font-size: 44px; background: linear-gradient(135deg, #FC99D3, #9FD8F5); margin-bottom: 10px;
+}
+.blog-data { color: #666; font-size: 14px; }
+.blog-cta { margin-top: 22px !important; }
+.ajuda-item { border: 1px solid #E0E0E0; border-radius: 10px; padding: 10px 14px; margin: 8px 0; background: #FAFAFA; }
+.ajuda-item summary { font-weight: 700; cursor: pointer; color: #073B4C; }
+.ajuda-item[open] summary { margin-bottom: 8px; }
 
 /* ===== Hero - botoes com borda rosa (21/11/2026) =====
    Os dois botoes tem a linha rosa. "Ver produtos" nasce cheio; quando o
