@@ -1,0 +1,26 @@
+[
+  {
+    "slug": "cultura-e-tendencias",
+    "nome": "Cultura & Tendências",
+    "descricao": "História da papelaria criativa, estética kawaii, lançamentos e curiosidades de design.",
+    "url": "/blog/cultura-e-tendencias/"
+  },
+  {
+    "slug": "organizacao-e-estudos",
+    "nome": "Organização & Estudos",
+    "descricao": "Métodos de planejamento, bullet journal, uso de planners semanais e memorização visual.",
+    "url": "/blog/organizacao-e-estudos/"
+  },
+  {
+    "slug": "guia-de-materiais",
+    "nome": "Guia de Materiais",
+    "descricao": "Comparativos de pontas de caneta, gramaturas de papel, conservação de adesivos e marca-textos.",
+    "url": "/blog/guia-de-materiais/"
+  },
+  {
+    "slug": "presentes-e-inspiracao",
+    "nome": "Presentes & Inspiração",
+    "descricao": "Sugestões de kits por perfil, volta às aulas, home office e datas sazonais.",
+    "url": "/blog/presentes-e-inspiracao/"
+  }
+]

@@ -1,31 +1,32 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { POSTS, dataBr } from "@/lib/blog";
+import { OG_BASE, POSTS } from "@/lib/blog";
+import { CartaoPost, FiltroCategorias } from "@/components/blog/BlogUi";
 
-// Blog (23/12/2026): lista dos artigos de papelaria divertida.
+// Blog (24/12/2026): lista geral, filtro por categoria e destaque do mais recente.
 export const metadata: Metadata = {
   title: "Blog — Nuvem de Papel",
-  description: "Ideias de organização e criatividade com papelaria: planners, cadernos, adesivos e volta às aulas.",
+  description: "Organização, estudos, materiais e presentes: ideias de papelaria criativa para deixar a rotina mais leve.",
+  alternates: { canonical: "/blog" },
+  openGraph: {
+    ...OG_BASE,
+    type: "website",
+    url: "/blog",
+    title: "Blog da Nuvem de Papel",
+    description: "Ideias de papelaria criativa para deixar a rotina mais leve e colorida.",
+  },
 };
 
 export default function BlogPage() {
+  const [destaque, ...resto] = POSTS;
   return (
     <main className="guia-navegar blog">
       <h1>Blog da Nuvem de Papel</h1>
       <p>Ideias de organização e criatividade para deixar a rotina mais leve e colorida.</p>
+      <FiltroCategorias />
       <ul className="blog-lista">
-        {POSTS.map((p) => (
-          <li key={p.slug} className="blog-card">
-            <div className="blog-capa" aria-hidden="true">{p.icone}</div>
-            <h2>
-              <Link href={`/blog/${p.slug}`}>{p.titulo}</Link>
-            </h2>
-            <p className="blog-data">{dataBr(p.data)}</p>
-            <p>{p.resumo}</p>
-            <p>
-              <Link href={`/blog/${p.slug}`}>Ler artigo</Link>
-            </p>
-          </li>
+        {destaque && <CartaoPost p={destaque} destaque />}
+        {resto.map((p) => (
+          <CartaoPost key={p.slug} p={p} />
         ))}
       </ul>
     </main>

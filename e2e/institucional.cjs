@@ -4,7 +4,7 @@
  * (R5-R6) redes: Instagram e Facebook da loja (rodape e flutuante); YouTube escondido
  * (R7)    Home: a foto de fundo encosta no rodape (sem tarja branca)
  * (S1)    /sobre com Quem somos, Nossa missao e o endereco novo
- * (B1-B2) /blog lista 3 artigos e cada artigo abre
+ * (B1-B2) /blog lista 12 artigos e cada artigo abre (detalhe no e2e/blog.cjs)
  * (A1-A2) /ajuda com os 4 grupos e a resposta abre no clique
  */
 const { chromium } = require("playwright-core");
@@ -51,13 +51,14 @@ function check(nome, ok, extra = "") {
 
   await page.goto(`${BASE}/blog`, { waitUntil: "domcontentloaded" });
   const artigos = await page.locator(".blog-card h2 a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
-  check("B1 /blog lista 3 artigos", artigos.length === 3, artigos.join(" "));
+  // 24/12/2026: o blog passou a 12 artigos por categoria; o detalhe fica no e2e/blog.cjs.
+  check("B1 /blog lista 12 artigos", artigos.length === 12, String(artigos.length));
   let abriram = 0;
   for (const href of artigos) {
     const r = await page.goto(`${BASE}${href}`, { waitUntil: "domcontentloaded" });
     if (r && r.status() === 200 && (await page.locator("article h1").count()) === 1) abriram++;
   }
-  check("B2 cada artigo abre com titulo", abriram === 3, `${abriram}/3`);
+  check("B2 cada artigo abre com titulo", abriram === artigos.length, `${abriram}/${artigos.length}`);
 
   await page.goto(`${BASE}/ajuda`, { waitUntil: "domcontentloaded" });
   const grupos = (await page.locator(".guia-topico h2").allInnerTexts()).map((t) => t.trim());
