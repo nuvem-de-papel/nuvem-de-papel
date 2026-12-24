@@ -4,7 +4,8 @@ import { PaginaHero } from "@/components/institucional/PaginaHero";
 
 // Sobre nos (23/12/2026). Textos dos destaques "Quem somos" e "Nossa missao"
 // do Instagram @nuvemdepapel_papelaria10, enviados pelo Joaquim.
-// 24/12/2026: video de fundo, blocos lado a lado, cada titulo numa cor e redes com icone
+// 24/12/2026: video de fundo, blocos lado a lado, cada titulo numa cor e redes com icone;
+// card "Siga" removido e os 3 botoes foram para "Onde estamos"
 // (previa em docs/prototipos/20261224-paginas-hero, aprovada pelo Joaquim).
 export const metadata: Metadata = {
   title: "Sobre nós — Nuvem de Papel",
@@ -75,38 +76,35 @@ export default function SobrePage() {
           <h2 id="sobre-onde">Onde estamos</h2>
           <p>Travessa Adelino Berto, 26 – Vila Rezende – Piracicaba - SP – CEP 13405-363.</p>
           <p>Entregamos para todo o Brasil.</p>
+          {/* 24/12/2026: botoes das redes dentro deste card, empilhados no fim (pedido do Joaquim) */}
+          <nav className="sobre-redes" aria-label="Redes sociais e loja">
+            <a
+              className="sobre-rede sobre-rede-insta"
+              href="https://www.instagram.com/nuvemdepapel_papelaria10/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Instagram @nuvemdepapel_papelaria10 (abre em nova aba)"
+            >
+              <IconeInstagram />
+              Instagram
+            </a>
+            <a
+              className="sobre-rede sobre-rede-face"
+              href="https://www.facebook.com/profile.php?id=61596818886747"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Facebook Nuvem de Papel Papelaria (abre em nova aba)"
+            >
+              <IconeFacebook />
+              Facebook
+            </a>
+            <Link className="sobre-rede sobre-rede-loja" href="/produtos">
+              <IconeSacola />
+              Conhecer os produtos
+            </Link>
+          </nav>
         </section>
       </div>
-
-      <section className="sobre-bloco sobre-siga" aria-labelledby="sobre-siga">
-        <h2 id="sobre-siga">Siga a Nuvem de Papel</h2>
-        <p className="sobre-redes">
-          <a
-            className="sobre-rede sobre-rede-insta"
-            href="https://www.instagram.com/nuvemdepapel_papelaria10/"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Instagram @nuvemdepapel_papelaria10 (abre em nova aba)"
-          >
-            <IconeInstagram />
-            Instagram
-          </a>
-          <a
-            className="sobre-rede sobre-rede-face"
-            href="https://www.facebook.com/profile.php?id=61596818886747"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Facebook Nuvem de Papel Papelaria (abre em nova aba)"
-          >
-            <IconeFacebook />
-            Facebook
-          </a>
-          <Link className="sobre-rede sobre-rede-loja" href="/produtos">
-            <IconeSacola />
-            Conhecer os produtos
-          </Link>
-        </p>
-      </section>
     </PaginaHero>
   );
 }

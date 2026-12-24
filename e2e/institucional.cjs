@@ -45,6 +45,9 @@ function check(nome, ok, extra = "") {
     [linksRodape, linksFlut].every((l) => l.includes(IG) && l.includes(FB)));
   check("R6 YouTube escondido ate ter link", ![...linksRodape, ...linksFlut].some((h) => /youtube/i.test(h)));
 
+  // 24/12/2026: Contato e Trabalhe conosco viraram paginas com formulario
+  check("R8 rodape leva a /contato e /trabalhe-conosco", linksRodape.includes("/contato") && linksRodape.includes("/trabalhe-conosco"));
+
   const margem = await rodape.evaluate((f) => getComputedStyle(f).marginTop);
   check("R7 Home sem tarja branca (rodape encosta na foto)", margem === "0px", `margin-top=${margem}`);
 
@@ -52,6 +55,12 @@ function check(nome, ok, extra = "") {
   const sobre = await page.locator("main").innerText();
   check("S1 /sobre com Quem somos, Nossa missao e endereco novo",
     sobre.includes("Quem somos") && sobre.includes("Nossa missão") && sobre.includes("Travessa Adelino Berto, 26"));
+  // 24/12/2026: sem o card "Siga"; os 3 botoes dentro de "Onde estamos", mesma largura
+  const botoes = await page.locator(".sobre-onde .sobre-redes a").evaluateAll((as) => as.map((a) => [a.textContent.trim(), Math.round(a.getBoundingClientRect().width)]));
+  check("S2 sem o card Siga a Nuvem de Papel", !sobre.includes("Siga a Nuvem de Papel"));
+  check("S3 Onde estamos: Instagram, Facebook e Conhecer os produtos, mesma largura",
+    JSON.stringify(botoes.map((b) => b[0])) === JSON.stringify(["Instagram", "Facebook", "Conhecer os produtos"]) && new Set(botoes.map((b) => b[1])).size === 1,
+    JSON.stringify(botoes));
 
   await page.goto(`${BASE}/blog`, { waitUntil: "domcontentloaded" });
   const artigos = await page.locator(".blog-card h2 a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));

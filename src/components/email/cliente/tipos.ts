@@ -23,6 +23,8 @@ export type ItemLista = {
 export type MensagemAberta = ItemLista & {
   cc_emails: string[];
   bcc_emails: string[];
+  // Reply-To do e-mail recebido (24/12/2026); vazio quando nao veio
+  reply_to: string[] | null;
   html: string | null;
   text: string | null;
   external_message_id: string | null;

@@ -195,7 +195,7 @@ export function Footer() {
             </li>
             <li><a href="/ajuda#trocas" style={{ color: "inherit" }}>Trocas e devoluções</a></li>
             <li><a href="/conta/pedidos" style={{ color: "inherit" }}>Rastrear pedido</a></li>
-            <li>Trabalhe conosco</li>
+            <li><a href="/trabalhe-conosco" style={{ color: "inherit" }}>Trabalhe conosco</a></li>
           </ul>
         </div>
 
@@ -236,10 +236,17 @@ export function Footer() {
         </div>
 
         <div>
+          {/* 24/12/2026: Contato virou link para o formulario /contato (pedido do Joaquim) */}
           <h4 style={{ color: "#FFFFFF", fontSize: 15, fontWeight: 700, marginBottom: 14 }}>
-            Contato
+            <a href="/contato" style={{ color: "inherit" }}>
+              Contato
+            </a>
           </h4>
-          <p style={{ margin: 0 }}>contato@nuvemdepapel.com.br</p>
+          <p style={{ margin: 0 }}>
+            <a href="mailto:contato@nuvemdepapel.com.br" style={{ color: "inherit" }}>
+              contato@nuvemdepapel.com.br
+            </a>
+          </p>
           <p style={{ margin: "6px 0 0" }}>
             <a
               href={WHATSAPP_URL}
@@ -250,6 +257,24 @@ export function Footer() {
               +55 19 99363-1145
             </a>
           </p>
+          <a
+            href="/contato"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              marginTop: 10,
+              padding: "7px 14px",
+              borderRadius: "var(--radius-control)",
+              background: "rgba(255,255,255,0.1)",
+              border: "1px solid rgba(255,255,255,0.2)",
+              color: "#FFFFFF",
+              fontSize: 14,
+              fontWeight: 700,
+              textDecoration: "none",
+            }}
+          >
+            Enviar mensagem
+          </a>
 
           <h4 style={{ color: "#FFFFFF", fontSize: 15, fontWeight: 700, margin: "22px 0 12px" }}>
             Redes sociais

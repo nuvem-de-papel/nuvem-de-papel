@@ -2827,7 +2827,7 @@ body:has(.admin-shell) [vw] { display: none !important; }
 .pagina-hero a { color: #073B4C; font-weight: 700; text-underline-offset: 3px; }
 .pagina-hero h2 { color: #073B4C; }
 /* cartao de vidro usado pelos blocos, menus e paineis */
-.sobre-bloco, .abas-menu, .abas-painel, .blog-menu, .blog-painel, .pagina-hero .blog-artigo {
+.sobre-bloco, .abas-menu, .abas-painel, .blog-menu, .blog-painel, .pagina-hero .blog-artigo, .form-pagina-cartao {
   background: rgba(255,255,255,.92); border: 1px solid rgba(255,255,255,.7); border-radius: 20px;
   box-shadow: 0 10px 30px rgba(7,59,76,.12); backdrop-filter: blur(6px);
 }
@@ -2843,11 +2843,11 @@ body:has(.admin-shell) [vw] { display: none !important; }
 .sobre-missao h2 { color: #007C85; }
 .sobre-onde { border-top: 6px solid #6F42C1; }
 .sobre-onde h2 { color: #6F42C1; }
-.sobre-siga { margin-top: 20px; text-align: center; border-top: 6px solid #C2410C; }
-.sobre-siga h2 { color: #C2410C; margin-bottom: 16px; }
-.sobre-redes { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 18px; margin: 0 !important; }
+/* Onde estamos: endereco no topo, espaco de umas 5 linhas e os 3 botoes do mesmo tamanho no fim */
+.sobre-onde { display: flex; flex-direction: column; }
+.sobre-redes { display: flex; flex-direction: column; gap: 12px; margin-top: auto; padding-top: 8em; }
 .sobre-rede {
-  display: inline-flex; align-items: center; gap: 10px; padding: 12px 22px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 22px; border-radius: 999px;
   color: #fff !important; text-decoration: none; font-size: 17px; font-weight: 700;
 }
 .sobre-rede svg { width: 24px; height: 24px; fill: currentColor; flex: none; }
@@ -2981,3 +2981,51 @@ td .logistica-acoes { margin-top: 0; }
 .kanban-card .logistica-acoes button { padding: 5px 10px !important; font-size: 11.5px !important; }
 @media (max-width: 1180px) { .kanban { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .kanban { grid-template-columns: 1fr; } .kanban-col { min-height: 0; } }
+
+/* Contato e Trabalhe conosco (24/12/2026): formulario a esquerda, outros contatos a direita */
+.form-pagina-grade { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.form-pagina-cartao { padding: 26px 28px; font-size: 17px; line-height: 1.55; }
+.form-pagina-cartao > h2 { margin: 0 0 14px; font-size: 24px; }
+.form-pagina-lado { border-top: 6px solid #007C85; font-weight: 600; }
+.form-pagina-lado > h2 { color: #007C85; }
+.form-pagina-lado ol { margin: 0 0 12px; padding-left: 22px; }
+.form-pagina-lado p { margin: 0 0 12px; }
+.form-pagina-cartao:first-child { border-top: 6px solid #C2255C; }
+.form-pagina-cartao:first-child > h2 { color: #C2255C; }
+.form-pagina-whats {
+  display: inline-flex; align-items: center; padding: 10px 20px; border-radius: 999px;
+  background: #1B7F3B; color: #fff !important; text-decoration: none;
+}
+.form-site { display: grid; gap: 14px; }
+.form-site-linha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.form-site label { display: grid; gap: 6px; font-weight: 700; color: #073B4C; min-width: 0; }
+.form-site input:not([type="checkbox"]), .form-site select, .form-site textarea {
+  width: 100%; min-width: 0; font: inherit; font-weight: 400; color: #111; padding: 10px 12px;
+  border: 1px solid #9AA5B1; border-radius: 10px; background: #fff;
+}
+.form-site textarea { resize: vertical; }
+.form-site input:focus-visible, .form-site select:focus-visible, .form-site textarea:focus-visible {
+  outline: 3px solid #E64980; outline-offset: 1px; border-color: #E64980;
+}
+.form-site input[type="file"] { padding: 8px; }
+.form-site-aceite { grid-template-columns: auto 1fr !important; align-items: start; font-weight: 600 !important; }
+.form-site-aceite input { width: 20px; height: 20px; margin-top: 3px; }
+.form-site-nota { margin: 0; font-size: 15px; color: #444; }
+.form-site-dicas { border: 2px dashed #007C85; border-radius: 14px; padding: 12px 16px; background: #F1FBFC; }
+.form-site-dicas h3 { margin: 0 0 6px; font-size: 17px; color: #007C85; }
+.form-site-dicas p { margin: 8px 0 0; }
+.form-site-armadilha { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.form-site-erro { padding: 10px 14px; border-radius: 10px; background: #FFF0F0; border: 1px solid #C92A2A; color: #A61E1E; font-weight: 700; }
+.form-site-ok { padding: 6px 0; }
+.form-site-ok h2 { margin: 0 0 8px; color: #1B7F3B; }
+.form-site-enviar {
+  justify-self: start; padding: 13px 28px; border: 0; border-radius: 999px; cursor: pointer;
+  background: #C2255C; color: #fff; font: inherit; font-weight: 700; font-size: 17px;
+}
+.form-site-enviar:hover, .form-site-enviar:focus-visible { filter: brightness(1.08); }
+.form-site-enviar:disabled { opacity: .6; cursor: wait; }
+@media (max-width: 860px) {
+  .form-pagina-grade, .form-site-linha { grid-template-columns: minmax(0, 1fr); }
+  .form-pagina-cartao { padding: 22px 18px; }
+  .form-site-enviar { justify-self: stretch; }
+}

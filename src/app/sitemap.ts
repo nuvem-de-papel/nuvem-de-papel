@@ -5,7 +5,7 @@ import { CATEGORIAS, POSTS, SITE_URL, urlPost } from "@/lib/blog";
 // Endereco sempre o de PRODUCAO; no Preview a Vercel ja manda noindex.
 export default function sitemap(): MetadataRoute.Sitemap {
   const maisNovo = POSTS[0]?.data;
-  const fixas: MetadataRoute.Sitemap = ["/", "/produtos", "/sobre", "/ajuda", "/como-navegar", "/clube", "/seja-revenda"].map(
+  const fixas: MetadataRoute.Sitemap = ["/", "/produtos", "/sobre", "/ajuda", "/como-navegar", "/contato", "/trabalhe-conosco", "/clube", "/seja-revenda"].map(
     (path) => ({ url: `${SITE_URL}${path}`, changeFrequency: "weekly", priority: path === "/" ? 1 : 0.7 }),
   );
   const blog: MetadataRoute.Sitemap = [
