@@ -135,3 +135,4 @@ Ordem obrigatória antes de commit ou PR:
 | 0062 | `estoque_baixa_automatica` | baixa automática de estoque na venda |
 | 0063 | `view_estoque_security_invoker` | view de estoque com security_invoker |
 | 0064 | `email_cliente` | cliente de e-mail: contas Gmail/Outlook, acesso por conta, pastas e regras |
+| 0065 | `endereco_expedicao` | endereço de expedição (origem do frete) separado do fiscal da NF-e |

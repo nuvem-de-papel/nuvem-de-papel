@@ -159,10 +159,12 @@ async function esperadoDaTabela(itemId, qty) {
 
   const { data: empresa } = await admin
     .from("tenant_company")
-    .select("endereco")
+    .select("*")
     .eq("tenant_id", TENANT)
     .maybeSingle();
-  const origem = String(empresa?.endereco?.cep ?? "").replace(/\D/g, "");
+  // 0065: expedicao primeiro, senao o fiscal (src/lib/frete-origem.ts)
+  const cepExp = String(empresa?.endereco_expedicao?.cep ?? "").replace(/\D/g, "");
+  const origem = cepExp.length === 8 ? cepExp : String(empresa?.endereco?.cep ?? "").replace(/\D/g, "");
 
   const { data: linhas } = await admin
     .from("freight_tabelas")

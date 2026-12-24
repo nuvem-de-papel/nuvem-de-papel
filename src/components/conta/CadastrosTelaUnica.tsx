@@ -377,6 +377,14 @@ export type EmpresaCad = {
   numero: string;
   bairro: string;
   complemento: string;
+  // 0065: de onde sai o frete (vazio = usa o endereço fiscal acima)
+  expCep: string;
+  expUf: string;
+  expCidade: string;
+  expLogradouro: string;
+  expNumero: string;
+  expBairro: string;
+  expComplemento: string;
   site: string;
   ambiente: string;
   serieNfe: string;
@@ -1340,6 +1348,13 @@ export function CadastrosTelaUnica({
       numero: val("ct-emp-numero"),
       bairro: val("ct-emp-bairro"),
       complemento: val("ct-emp-complemento"),
+      expCep: val("ct-exp-cep"),
+      expUf: g<HTMLSelectElement>("ct-exp-uf")?.value ?? "",
+      expCidade: val("ct-exp-cidade"),
+      expLogradouro: val("ct-exp-logradouro"),
+      expNumero: val("ct-exp-numero"),
+      expBairro: val("ct-exp-bairro"),
+      expComplemento: val("ct-exp-complemento"),
       site: val("ct-emp-site"),
       ambiente:
         (document.querySelector('input[name="amb"]:checked') as HTMLInputElement | null)?.value ??
@@ -1361,13 +1376,13 @@ export function CadastrosTelaUnica({
     return limpo ? lista.filter((v) => v.toLowerCase().includes(limpo)) : [...lista].sort((a, b) => a.localeCompare(b, "pt-BR"));
   };
 
-  const onCepEmpresa = async (e: React.FocusEvent<HTMLInputElement>) => {
+  const onCepEmpresa = async (e: React.FocusEvent<HTMLInputElement>, prefixo: "emp" | "exp" = "emp") => {
     const data = await buscarCep(e.target.value);
     if (!data) return;
-    const logr = document.getElementById("ct-emp-logradouro") as HTMLInputElement | null;
-    const bairro = document.getElementById("ct-emp-bairro") as HTMLInputElement | null;
-    const cidade = document.getElementById("ct-emp-cidade") as HTMLInputElement | null;
-    const uf = document.getElementById("ct-emp-uf") as HTMLSelectElement | null;
+    const logr = document.getElementById(`ct-${prefixo}-logradouro`) as HTMLInputElement | null;
+    const bairro = document.getElementById(`ct-${prefixo}-bairro`) as HTMLInputElement | null;
+    const cidade = document.getElementById(`ct-${prefixo}-cidade`) as HTMLInputElement | null;
+    const uf = document.getElementById(`ct-${prefixo}-uf`) as HTMLSelectElement | null;
     if (logr && data.logradouro) logr.value = data.logradouro;
     if (bairro && data.bairro) bairro.value = data.bairro;
     if (cidade && data.localidade) cidade.value = data.localidade;
@@ -2555,6 +2570,24 @@ export function CadastrosTelaUnica({
                   <label className="ct-radio-opt"><input type="radio" name="amb" value="homologacao" defaultChecked={(empresa?.ambiente ?? "homologacao") === "homologacao"} />Homologação (testes)</label>
                   <label className="ct-radio-opt"><input type="radio" name="amb" value="producao" defaultChecked={empresa?.ambiente === "producao"} />Produção</label>
                 </div>
+              </div>
+            </div>
+
+            <div className="ct-grp">
+              <p className="ct-grp-label">Endereço de expedição (origem do frete)</p>
+              <p className="ct-hint" style={{ margin: "0 0 6px" }}>De onde os pedidos saem. O frete é calculado a partir deste CEP. A nota fiscal usa o endereço da empresa acima. Deixe o CEP vazio para usar o mesmo endereço.</p>
+              <div className="ct-row ct-r3">
+                <div className="ct-field"><label>CEP de expedição</label><input id="ct-exp-cep" aria-label="CEP de expedição" defaultValue={empresa?.expCep ?? ""} maxLength={9} onChange={(e) => (e.target.value = mascaraCep(e.target.value))} onBlur={(e) => onCepEmpresa(e, "exp")} /></div>
+                <div className="ct-field"><label>Estado</label><select id="ct-exp-uf" aria-label="Estado de expedição" defaultValue={empresa?.expUf || "SP"}>{UFS.map((u) => <option key={u}>{u}</option>)}</select></div>
+                <div className="ct-field"><label>Município</label><input id="ct-exp-cidade" aria-label="Município de expedição" defaultValue={empresa?.expCidade ?? ""} /></div>
+              </div>
+              <div className="ct-row ct-r-2-1">
+                <div className="ct-field"><label>Logradouro</label><input id="ct-exp-logradouro" aria-label="Logradouro de expedição" defaultValue={empresa?.expLogradouro ?? ""} /></div>
+                <div className="ct-field"><label>Número</label><input id="ct-exp-numero" aria-label="Número de expedição" defaultValue={empresa?.expNumero ?? ""} /></div>
+              </div>
+              <div className="ct-row ct-r2">
+                <div className="ct-field"><label>Bairro</label><input id="ct-exp-bairro" aria-label="Bairro de expedição" defaultValue={empresa?.expBairro ?? ""} /></div>
+                <div className="ct-field"><label>Complemento</label><input id="ct-exp-complemento" aria-label="Complemento de expedição" defaultValue={empresa?.expComplemento ?? ""} /></div>
               </div>
             </div>
 

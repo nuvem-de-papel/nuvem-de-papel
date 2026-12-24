@@ -1,0 +1,50 @@
+-- 0065 - teste do endereço de expedição (origem do frete separada do fiscal).
+-- Não grava nada: a resposta sempre vem como mensagem vermelha.
+-- Esperado: "TESTE 0065 OK - falhas = 0".
+do $teste$
+declare
+  v_tenant constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_falhas integer := 0;
+  v_rel text := '';
+  v_ok boolean;
+  v_txt text;
+  v_exp text;
+  v_fis text;
+begin
+  -- 1) coluna existe, jsonb, not null, default '{}'
+  select data_type = 'jsonb' and is_nullable = 'NO' and column_default like '''{}''::jsonb%'
+    into v_ok
+    from information_schema.columns
+   where table_schema = 'public' and table_name = 'tenant_company' and column_name = 'endereco_expedicao';
+  v_ok := coalesce(v_ok, false);
+  v_rel := v_rel || format(E'\n%s 1 coluna endereco_expedicao jsonb not null default {}', case when v_ok then 'ok ' else 'ERRO' end);
+  if not v_ok then v_falhas := v_falhas + 1; end if;
+
+  -- 2) RLS continua ligada e anon não lê a empresa
+  select c.relrowsecurity into v_ok from pg_class c where c.oid = 'public.tenant_company'::regclass;
+  v_rel := v_rel || format(E'\n%s 2 RLS ligada em tenant_company', case when v_ok then 'ok ' else 'ERRO' end);
+  if not v_ok then v_falhas := v_falhas + 1; end if;
+
+  -- 3) expedição da loja preenchida com CEP de 8 dígitos
+  select endereco_expedicao->>'cep', endereco->>'cep' into v_exp, v_fis
+    from tenant_company where tenant_id = v_tenant;
+  v_ok := coalesce(v_exp, '') ~ '^[0-9]{8}$';
+  v_rel := v_rel || format(E'\n%s 3 expedição com CEP (expedição %s, fiscal %s)', case when v_ok then 'ok ' else 'ERRO' end, coalesce(v_exp, 'vazio'), coalesce(v_fis, 'vazio'));
+  if not v_ok then v_falhas := v_falhas + 1; end if;
+
+  -- 4) tabela de reserva do frete existe para a origem de expedição
+  select count(*)::text into v_txt from freight_tabelas where tenant_id = v_tenant and origem_cep = v_exp;
+  v_ok := v_txt::int > 0;
+  v_rel := v_rel || format(E'\n%s 4 reserva do frete na origem de expedição (%s linhas)', case when v_ok then 'ok ' else 'ERRO' end, v_txt);
+  if not v_ok then v_falhas := v_falhas + 1; end if;
+
+  -- 5) nenhuma linha da reserva ficou numa origem que o frete não usa mais
+  select count(*)::text into v_txt from freight_tabelas where tenant_id = v_tenant and origem_cep <> v_exp;
+  v_ok := v_txt::int = 0;
+  v_rel := v_rel || format(E'\n%s 5 nenhuma linha da reserva em outra origem (%s)', case when v_ok then 'ok ' else 'ERRO' end, v_txt);
+  if not v_ok then v_falhas := v_falhas + 1; end if;
+
+  raise exception E'TESTE 0065 % - falhas = % (nada foi gravado)%',
+    case when v_falhas = 0 then 'OK' else 'FALHOU' end, v_falhas, v_rel;
+end
+$teste$;

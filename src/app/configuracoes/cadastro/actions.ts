@@ -117,6 +117,14 @@ export type EmpresaInput = {
   numero: string;
   bairro: string;
   complemento: string;
+  // 0065: de onde sai o frete (vazio = usa o endereço fiscal acima)
+  expCep: string;
+  expUf: string;
+  expCidade: string;
+  expLogradouro: string;
+  expNumero: string;
+  expBairro: string;
+  expComplemento: string;
   site: string;
   ambiente: string;
   serieNfe: string;
@@ -152,6 +160,11 @@ export async function salvarEmpresa(input: EmpresaInput): Promise<ResultadoAcao>
     return { ok: false, erro: "Série NFC-e inválida." };
   }
   if (!/^[0-9]{4}$/.test(cfop)) return { ok: false, erro: "CFOP padrão inválido (4 dígitos)." };
+  // 0065: endereço de expedição (origem do frete). Vazio = frete usa o fiscal.
+  const expCep = digitos(input.expCep ?? "");
+  if (expCep && expCep.length !== 8) {
+    return { ok: false, erro: "CEP de expedição inválido (8 dígitos) ou deixe vazio para usar o endereço fiscal." };
+  }
 
   const admin = createAdminClient();
   const { error: errCompany } = await admin.from("tenant_company").upsert({
@@ -173,6 +186,17 @@ export async function salvarEmpresa(input: EmpresaInput): Promise<ResultadoAcao>
       bairro: (input.bairro ?? "").trim(),
       complemento: (input.complemento ?? "").trim(),
     },
+    endereco_expedicao: expCep
+      ? {
+          cep: expCep,
+          uf: (input.expUf ?? "").trim(),
+          cidade: (input.expCidade ?? "").trim(),
+          logradouro: (input.expLogradouro ?? "").trim(),
+          numero: (input.expNumero ?? "").trim(),
+          bairro: (input.expBairro ?? "").trim(),
+          complemento: (input.expComplemento ?? "").trim(),
+        }
+      : {},
     site: (input.site ?? "").trim(),
     updated_at: new Date().toISOString(),
     updated_by: gestor.id,

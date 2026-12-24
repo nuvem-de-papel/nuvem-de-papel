@@ -143,12 +143,14 @@ async function cotar(cepOrigem, cepDestino, peso, dims, servicoCod) {
 
   const { data: empresa } = await admin
     .from("tenant_company")
-    .select("endereco")
+    .select("*")
     .eq("tenant_id", tenantId)
     .maybeSingle();
   // sem CEP da loja = para (antes caia em 09850-730 e o checkout nunca achava a tabela)
-  const cepOrigem = String(empresa?.endereco?.cep ?? "").replace(/\D/g, "");
-  if (cepOrigem.length !== 8) throw new Error(`CEP da loja (tenant_company.endereco.cep) invalido ou vazio: "${cepOrigem}"`);
+  // 0065: expedicao primeiro, senao o fiscal (mesma regra de src/lib/frete-origem.ts)
+  const cepExp = String(empresa?.endereco_expedicao?.cep ?? "").replace(/\D/g, "");
+  const cepOrigem = cepExp.length === 8 ? cepExp : String(empresa?.endereco?.cep ?? "").replace(/\D/g, "");
+  if (cepOrigem.length !== 8) throw new Error(`CEP da loja (tenant_company.endereco_expedicao/endereco.cep) invalido ou vazio: "${cepOrigem}"`);
 
   // checkpoint: pula o que ja esta no banco (importacao retomavel apos 403)
   const { data: existentes } = await admin
