@@ -44,6 +44,12 @@ async function abrirResend(porta) {
         const j = JSON.parse(corpo.toString("utf8"));
         const anexos = [];
         for (const a of j.attachments || []) {
+          // 24/12/2026: anexo dentro da mensagem (content em base64), como manda o enviarEmail do site
+          if (a.content && !a.path) {
+            const dados = Buffer.from(a.content, "base64");
+            anexos.push({ nome: a.filename, status: 200, tamanho: dados.length, sha: sha(dados) });
+            continue;
+          }
           const r = await fetch(a.path);
           const dados = Buffer.from(await r.arrayBuffer());
           anexos.push({ nome: a.filename, status: r.status, tamanho: dados.length, sha: sha(dados) });

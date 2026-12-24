@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
 import { apiResend } from "@/lib/email";
+import { replyToDoRecebido } from "@/lib/email-reply-to";
 
 // Webhook Resend (F6.5): status do outbound (sent/delivered/opened/clicked/
 // bounced/complained) + inbound da caixa (email.received). Fail-closed sem
@@ -35,6 +36,7 @@ type EmailRecebido = {
   html?: string | null;
   text?: string | null;
   headers?: Record<string, string> | null;
+  reply_to?: string[] | string | null;
   message_id?: string | null;
   attachments?: { id: string; filename?: string }[];
 };
@@ -199,6 +201,8 @@ async function processarRecebido(
       html: email.html ?? null,
       text: email.text ?? null,
       headers: email.headers ?? null,
+      // 24/12/2026: Reply-To guardado para o Responder (formularios do site)
+      reply_to: replyToDoRecebido(email),
       external_message_id: email.message_id || `resend:${emailId}`,
       attachments: guardados,
     })
