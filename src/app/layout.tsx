@@ -12,6 +12,9 @@ import { SCRIPT_PREFS_A11Y } from "@/lib/acessibilidade";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  // Base dos links de SEO (canonical, Open Graph), sempre o dominio de PRODUCAO (24/12/2026)
+  metadataBase: new URL("https://nuvemdepapel.com.br"),
+  openGraph: { siteName: "Nuvem de Papel", locale: "pt_BR", images: ["/logo/nuvem-de-papel.png"] },
   title: "Nuvem de Papel",
   description: "Sua papelaria favorita agora na nuvem.",
 };

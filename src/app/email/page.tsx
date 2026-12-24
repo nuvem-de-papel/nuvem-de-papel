@@ -104,7 +104,7 @@ export default async function EmailPage({ searchParams }: { searchParams: Busca 
     if (searchParams.m && UUID_RE.test(searchParams.m)) {
       const { data: m } = await admin
         .from("email_messages")
-        .select(`${COLUNAS_LISTA}, cc_emails, bcc_emails, html, external_message_id, account_id, tenant_id`)
+        .select(`${COLUNAS_LISTA}, cc_emails, bcc_emails, reply_to, html, external_message_id, account_id, tenant_id`)
         .eq("id", searchParams.m)
         .maybeSingle();
       const linha = m as unknown as (MensagemAberta & { tenant_id: string }) | null;

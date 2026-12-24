@@ -85,7 +85,9 @@ export function Leitor({
   }
 
   function responder(tipo: "um" | "todos" | "encaminhar") {
-    const remetente = m.direction === "inbound" ? [m.from_email] : m.to_emails;
+    // 24/12/2026: com Reply-To (formularios do site), responde para ele, como o Gmail
+    const replyTo = (m.reply_to ?? []).filter(Boolean);
+    const remetente = m.direction === "inbound" ? (replyTo.length ? replyTo : [m.from_email]) : m.to_emails;
     const para = tipo === "encaminhar" ? [] : remetente.map((e) => e.toLowerCase());
     const cc =
       tipo === "todos"

@@ -1,187 +1,109 @@
-// Blog da Nuvem de Papel (23/12/2026). Artigos no codigo, sem banco: para
-// publicar um novo, acrescente um item em POSTS (o mais novo primeiro).
+// Blog da Nuvem de Papel (24/12/2026): 4 categorias e 12 artigos.
+// Artigos no codigo, sem banco. Fonte: docs/blog/ (especificacao do Joaquim).
+// Para publicar um novo: acrescente um item em blog-artigos-a.ts ou -b.ts.
 // Texto em frases curtas e diretas, para o VLibras ler bem.
+// Negrito no texto: **assim** (renderizado por TextoBlog).
+import { ARTIGOS_A } from "@/lib/blog-artigos-a";
+import { ARTIGOS_B } from "@/lib/blog-artigos-b";
 
-export type Bloco = { titulo?: string; paragrafos: string[] };
+export const SITE_URL = "https://nuvemdepapel.com.br";
+export const WHATSAPP_URL = "https://wa.me/5519993631145";
+export const INSTAGRAM_URL = "https://www.instagram.com/nuvemdepapel_papelaria10/";
+
+// O openGraph de uma pagina substitui o do layout inteiro; por isso as paginas
+// do blog repetem estes campos (sem foto propria ainda: decisao 3a, 24/12).
+export const OG_BASE = { siteName: "Nuvem de Papel", locale: "pt_BR", images: ["/logo/nuvem-de-papel.png"] };
+
+export const CATEGORIAS = [
+  {
+    slug: "cultura-e-tendencias",
+    nome: "Cultura & Tendências",
+    descricao: "História da papelaria criativa, estética kawaii, lançamentos e curiosidades de design.",
+  },
+  {
+    slug: "organizacao-e-estudos",
+    nome: "Organização & Estudos",
+    descricao: "Métodos de planejamento, bullet journal, uso de planners semanais e memorização visual.",
+  },
+  {
+    slug: "guia-de-materiais",
+    nome: "Guia de Materiais",
+    descricao: "Comparativos de pontas de caneta, gramaturas de papel, conservação de adesivos e marca-textos.",
+  },
+  {
+    slug: "presentes-e-inspiracao",
+    nome: "Presentes & Inspiração",
+    descricao: "Sugestões de kits por perfil, volta às aulas, home office e datas sazonais.",
+  },
+] as const;
+
+export type CategoriaSlug = (typeof CATEGORIAS)[number]["slug"];
+export type Categoria = (typeof CATEGORIAS)[number];
+
+// Grupos da loja (src/lib/categoriasProdutos.ts). O link vira /produtos#<grupo>;
+// grupo ainda sem produto ativo abre o catalogo no topo.
+export type GrupoLoja =
+  | "cadernos"
+  | "papeis-e-agendas"
+  | "lapis-e-canetas"
+  | "arte-e-pintura"
+  | "material-escolar"
+  | "escritorio-e-organizacao"
+  | "adesivos-e-presentes";
+
+export type Lista = { tipo: "pontos" | "numeros" | "checklist"; itens: string[] };
+export type Bloco = { titulo: string; paragrafos?: string[]; lista?: Lista; fechamento?: string[] };
+export type ItemCitado = { nome: string; grupo: GrupoLoja };
 
 export type Post = {
   slug: string;
-  titulo: string;
-  resumo: string;
+  categoria: CategoriaSlug;
+  semana: number;
+  titulo: string; // <h1>
+  tituloSeo: string; // <title> e Open Graph
+  descricao: string; // meta description, ate 155 caracteres
+  resumo: string; // texto do cartao na lista
   data: string; // AAAA-MM-DD
   icone: string;
+  abertura: string[]; // ate 3 linhas, responde a duvida principal
   blocos: Bloco[];
-  link: { texto: string; href: string };
+  itens: ItemCitado[]; // bloco "Itens citados neste artigo"
+  cta: { titulo: string; texto: string; botao: string; grupo?: GrupoLoja; instagram?: boolean };
+  // Opcionais (24/12/2026). Sem eles o cartao mostra o icone e o artigo fica sem video.
+  capa?: string; // imagem do cartao, ex.: /blog/capas/<slug>.jpg (16:9)
+  videoCapa?: string; // video curto do cartao, mp4 sem som (usa capa como poster)
+  youtube?: string; // so o id do video (o que vem depois de v= no link), mostrado depois da abertura
 };
 
-export const POSTS: Post[] = [
-  {
-    slug: "organizar-a-semana-com-planner",
-    titulo: "5 jeitos divertidos de organizar a semana com um planner",
-    resumo: "Cores por assunto, adesivos de prioridade e a regra das 3 tarefas: ideias simples para a semana render mais.",
-    data: "2026-12-23",
-    icone: "🗓️",
-    blocos: [
-      {
-        paragrafos: [
-          "Organizar a semana não precisa ser chato.",
-          "Com um planner, algumas canetas e uns adesivos, a rotina fica mais leve e mais bonita.",
-          "Veja cinco ideias fáceis para começar hoje.",
-        ],
-      },
-      {
-        titulo: "1. Uma cor para cada assunto",
-        paragrafos: [
-          "Escolha uma cor para cada parte da vida: estudo, trabalho, casa e lazer.",
-          "Use sempre a mesma cor de caneta ou de marca-texto para cada assunto.",
-          "Em poucos dias, você bate o olho na página e já sabe como está a semana.",
-        ],
-      },
-      {
-        titulo: "2. Adesivos para o que é importante",
-        paragrafos: [
-          "Separe um adesivo para marcar o que não pode esquecer: provas, contas e aniversários.",
-          "Uma estrela, um coração ou uma nuvem já resolvem.",
-          "O adesivo chama a atenção e deixa a página mais divertida.",
-        ],
-      },
-      {
-        titulo: "3. A regra das 3 tarefas",
-        paragrafos: [
-          "Uma lista enorme cansa só de olhar.",
-          "Escolha as 3 tarefas mais importantes de cada dia e escreva primeiro.",
-          "Terminou as três? O resto é bônus.",
-        ],
-      },
-      {
-        titulo: "4. Um espaço para comemorar",
-        paragrafos: [
-          "No fim de cada dia, anote uma coisa boa que aconteceu.",
-          "Pode ser uma tarefa concluída, um elogio ou um café gostoso.",
-          "Ver as pequenas conquistas dá ânimo para a semana seguinte.",
-        ],
-      },
-      {
-        titulo: "5. Domingo é dia de planejar",
-        paragrafos: [
-          "Reserve 15 minutos no domingo para olhar a semana que vem.",
-          "Anote os compromissos, escolha as cores e cole os adesivos.",
-          "Na segunda-feira, você já começa sabendo o caminho.",
-        ],
-      },
-    ],
-    link: { texto: "Ver os produtos da loja", href: "/produtos" },
-  },
-  {
-    slug: "caderno-com-a-sua-cara",
-    titulo: "Caderno com a sua cara: canetas, marca-textos e adesivos",
-    resumo: "Lettering simples, uma paleta de 3 cores e capa personalizada: o caderno vira um cantinho que dá vontade de abrir.",
-    data: "2026-12-23",
-    icone: "🖍️",
-    blocos: [
-      {
-        paragrafos: [
-          "Um caderno bonito dá mais vontade de estudar, anotar e criar.",
-          "E não precisa ser artista para isso.",
-          "Com poucos materiais, você deixa cada página com o seu jeito.",
-        ],
-      },
-      {
-        titulo: "Escolha uma paleta de 3 cores",
-        paragrafos: [
-          "Muitas cores juntas confundem a página.",
-          "Escolha só 3: uma para títulos, uma para destaques e uma para detalhes.",
-          "Tons pastel combinam entre si e cansam menos a vista.",
-        ],
-      },
-      {
-        titulo: "Títulos com lettering simples",
-        paragrafos: [
-          "Escreva o título com uma caneta de ponta fina.",
-          "Depois, engrosse as linhas que descem em cada letra.",
-          "Pronto: é o lettering mais fácil que existe, e fica lindo.",
-        ],
-      },
-      {
-        titulo: "Marca-texto com moderação",
-        paragrafos: [
-          "Grife só as palavras mais importantes, não a frase inteira.",
-          "Assim, na hora de revisar, os olhos vão direto ao que importa.",
-        ],
-      },
-      {
-        titulo: "Adesivos e washi tape",
-        paragrafos: [
-          "Adesivos marcam o começo de cada matéria ou assunto.",
-          "A fita washi decora as bordas e ainda segura bilhetes e fotos.",
-          "Ela sai sem rasgar o papel, então dá para mudar quando quiser.",
-        ],
-      },
-      {
-        titulo: "Uma capa que é só sua",
-        paragrafos: [
-          "Cole uma foto, um recorte de revista ou o seu nome em letras grandes.",
-          "A capa é a primeira coisa que você vê. Faça ela sorrir para você.",
-        ],
-      },
-    ],
-    link: { texto: "Ver os produtos da loja", href: "/produtos" },
-  },
-  {
-    slug: "volta-as-aulas-sem-estresse",
-    titulo: "Volta às aulas sem estresse: a lista de material criativa",
-    resumo: "O básico que não pode faltar e os itens que deixam o estudo mais gostoso, com dicas para economizar.",
-    data: "2026-12-23",
-    icone: "🎒",
-    blocos: [
-      {
-        paragrafos: [
-          "A volta às aulas pode ser divertida.",
-          "O segredo é comprar com calma e escolher itens que dão prazer de usar.",
-          "Separamos a lista em três partes.",
-        ],
-      },
-      {
-        titulo: "O básico que não pode faltar",
-        paragrafos: [
-          "Cadernos ou fichário, lápis, borracha, apontador e régua.",
-          "Canetas azul e preta, cola, tesoura sem ponta e lápis de cor.",
-          "Confira sempre a lista da escola antes de comprar.",
-        ],
-      },
-      {
-        titulo: "Os itens que deixam o estudo mais gostoso",
-        paragrafos: [
-          "Um estojo bonito e espaçoso, que organiza tudo.",
-          "Marca-textos em tons pastel para destacar o que é importante.",
-          "Post-its coloridos para lembretes e um planner para as provas e trabalhos.",
-        ],
-      },
-      {
-        titulo: "Dicas para economizar",
-        paragrafos: [
-          "Antes de comprar, veja o que sobrou do ano passado.",
-          "Muita coisa ainda está boa: réguas, tesouras e estojos.",
-          "Etiquete tudo com o nome da criança. Assim, nada se perde na escola.",
-        ],
-      },
-      {
-        titulo: "Envolva quem vai estudar",
-        paragrafos: [
-          "Deixe a criança ou o estudante escolher as cores e os personagens.",
-          "Quem escolhe o próprio material cuida melhor dele e estuda com mais vontade.",
-        ],
-      },
-    ],
-    link: { texto: "Ver os produtos da loja", href: "/produtos" },
-  },
-];
+// Mais novo primeiro; na mesma data, a semana menor vem antes (o piloto e o destaque).
+export const POSTS: Post[] = [...ARTIGOS_A, ...ARTIGOS_B].sort(
+  (a, b) => b.data.localeCompare(a.data) || a.semana - b.semana,
+);
 
-export function postPorSlug(slug: string): Post | undefined {
-  return POSTS.find((p) => p.slug === slug);
+export function categoriaPorSlug(slug: string): Categoria | undefined {
+  return CATEGORIAS.find((c) => c.slug === slug);
+}
+
+export function postsDaCategoria(slug: string): Post[] {
+  return POSTS.filter((p) => p.categoria === slug);
+}
+
+export function postPorSlug(categoria: string, slug: string): Post | undefined {
+  return POSTS.find((p) => p.categoria === categoria && p.slug === slug);
+}
+
+export function urlPost(p: Pick<Post, "categoria" | "slug">): string {
+  return `/blog/${p.categoria}/${p.slug}`;
+}
+
+export function urlGrupo(grupo?: GrupoLoja): string {
+  return grupo ? `/produtos#${grupo}` : "/produtos";
 }
 
 export function dataBr(iso: string): string {
   const [a, m, d] = iso.split("-");
   return `${d}/${m}/${a}`;
 }
+
+// Os 3 artigos de 23/12/2026 (/blog/<slug>) sairam; o redirect 301 de cada
+// endereco antigo fica no next.config.mjs.
