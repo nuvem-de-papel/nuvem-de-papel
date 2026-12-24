@@ -10,6 +10,7 @@ import { criarPreferencia, mpConfigurado } from "@/lib/mercadopago";
 import { beneficioClube } from "@/lib/clube";
 import { enviarEmail, templatePedidoCriado, codigoPedido } from "@/lib/email";
 import { CAIXA_PADRAO, cotarFrenet, frenetConfigurada, type VolumeFrete } from "@/lib/frete-frenet";
+import { cepOrigemFrete } from "@/lib/frete-origem";
 
 // Finalização de compra (F3/F6). Regras de ouro:
 //  - preço/título NUNCA vêm do navegador: item_prices é lido aqui com o canal
@@ -154,13 +155,15 @@ async function cotarInterno(
   for (const [id, qty] of porId) peso += (pesoFiscal.get(id) ?? PESO_PADRAO_KG) * qty;
   peso = Math.max(PESO_PADRAO_KG, Math.round(peso * 100) / 100);
 
-  // origem = CEP da loja (mesma fonte do importador scripts/importar-frete-correios.cjs)
+  // origem = CEP de expedição da loja (0065), senão o fiscal. Mesma regra do
+  // importador scripts/importar-frete-correios.cjs. select("*") para não quebrar
+  // se o deploy chegar antes da coluna endereco_expedicao.
   const { data: empresa } = await admin
     .from("tenant_company")
-    .select("endereco")
+    .select("*")
     .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
     .maybeSingle();
-  const origem = String(empresa?.endereco?.cep ?? "").replace(/\D/g, "");
+  const origem = cepOrigemFrete(empresa);
   if (!/^\d{8}$/.test(origem)) return { erro: "CEP da loja não configurado para frete." };
 
   // 1) Frenet (tempo real). Medidas por produto: embalagem do cadastro

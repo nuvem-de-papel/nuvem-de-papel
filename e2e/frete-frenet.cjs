@@ -220,8 +220,10 @@ async function tabelaEsperada(origem) {
   itemId = await prepararItem();
   saldoCdAntes = await definirSaldoCd(admin, itemId, 10);
 
-  const { data: empresa } = await admin.from("tenant_company").select("endereco").eq("tenant_id", TENANT).maybeSingle();
-  const origem = String(empresa?.endereco?.cep ?? "").replace(/\D/g, "");
+  const { data: empresa } = await admin.from("tenant_company").select("*").eq("tenant_id", TENANT).maybeSingle();
+  // 0065: expedicao primeiro, senao o fiscal (src/lib/frete-origem.ts)
+  const cepExp = String(empresa?.endereco_expedicao?.cep ?? "").replace(/\D/g, "");
+  const origem = cepExp.length === 8 ? cepExp : String(empresa?.endereco?.cep ?? "").replace(/\D/g, "");
 
   const criado = await admin.auth.admin.createUser({ email: EMAIL, password: SENHA, email_confirm: true });
   const userId = criado.data.user?.id;
