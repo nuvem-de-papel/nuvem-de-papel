@@ -558,6 +558,16 @@ upgrade pra Pro.
    passou a mostrar as linhas Frete e Desconto (antes só itens e total).
    Em 14/11/2026 as 160 linhas antigas (origem `09850730`) foram apagadas do
    staging, que ficou só com `13405404` (80 PAC + 80 Sedex).
+   **23/12/2026 (migration 0065, endereço de expedição):** a origem do frete
+   passou a ser `tenant_company.endereco_expedicao.cep` = `13405363` (Travessa
+   Adelino Berto, 26); o fiscal da NF-e continua `13405404` até o CNPJ ser
+   atualizado na Receita. Em produção as 160 linhas de `13405404` foram movidas
+   para `13405363`. As 160 linhas antigas de origem `09850730` (importação de
+   antes da correção acima) **ficam no banco**, por decisão do Joaquim
+   ("tecnicamente correto e auditável"): o checkout nunca as lê, apagar não traz
+   ganho e a regra é não apagar dados. O teste `supabase/tests/0065_test.sql`
+   falha só se sobrar linha na origem fiscal e lista as origens antigas na
+   linha `info 6`, sem contar como falha.
 
 ## Desagrupador de fotos de produto (grade BLT — 14/11/2026)
 
