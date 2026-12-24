@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AbasLaterais, type Aba } from "@/components/institucional/AbasLaterais";
+import { PaginaHero } from "@/components/institucional/PaginaHero";
 
 // Guia de navegacao (21/11/2026) escrito para o VLibras ler bem: perguntas em
 // <h2>, respostas em <p> de texto puro, frases curtas em ordem direta, sem
@@ -133,36 +135,34 @@ const TOPICOS: Topico[] = [
   },
 ];
 
+// 24/12/2026: video de fundo e menu lateral. Clique na pergunta e a resposta abre ao lado.
+// Pergunta nova: so acrescentar um item em TOPICOS.
 export default function ComoNavegarPage() {
+  const abas: Aba[] = TOPICOS.map((t) => ({
+    id: t.id,
+    rotulo: t.pergunta,
+    conteudo: (
+      <>
+        <h2>{t.pergunta}</h2>
+        {t.respostas.map((r) => (
+          <p key={r}>{r}</p>
+        ))}
+        {t.link && (
+          <p>
+            <Link href={t.link.href}>{t.link.texto}</Link>
+          </p>
+        )}
+      </>
+    ),
+  }));
   return (
-    <main className="guia-navegar">
-      <h1>Como navegar no site</h1>
-      <p>Este guia explica como usar a loja Nuvem de Papel.</p>
-      <p>Clique em uma pergunta para ir direto para a resposta.</p>
-
-      <nav aria-label="Perguntas do guia" className="guia-indice">
-        <ul>
-          {TOPICOS.map((t) => (
-            <li key={t.id}>
-              <a href={`#${t.id}`}>{t.pergunta}</a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      {TOPICOS.map((t) => (
-        <section key={t.id} id={t.id} aria-labelledby={`${t.id}-titulo`} className="guia-topico">
-          <h2 id={`${t.id}-titulo`}>{t.pergunta}</h2>
-          {t.respostas.map((r) => (
-            <p key={r}>{r}</p>
-          ))}
-          {t.link && (
-            <p>
-              <Link href={t.link.href}>{t.link.texto}</Link>
-            </p>
-          )}
-        </section>
-      ))}
-    </main>
+    <PaginaHero
+      video="como-navegar"
+      className="guia-abas"
+      titulo="Como navegar no site"
+      chamada="Este guia explica como usar a loja Nuvem de Papel. Clique em uma pergunta para ver a resposta."
+    >
+      <AbasLaterais titulo="Perguntas do guia" abas={abas} />
+    </PaginaHero>
   );
 }

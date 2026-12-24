@@ -1,12 +1,17 @@
-// Pecas do blog (24/12/2026): texto com negrito, cartao, filtro de categorias
-// e corpo do artigo. Componentes de servidor, sem JavaScript no navegador.
+// Pecas do blog (24/12/2026): texto com negrito, menu lateral, cartao e corpo do artigo.
+// Componentes de servidor; so o "Ver mais" e o video da capa rodam no navegador.
+import Image from "next/image";
 import Link from "next/link";
+import { GradeVerMais } from "@/components/blog/GradeVerMais";
+import { VideoHero } from "@/components/institucional/VideoHero";
 import {
   CATEGORIAS,
+  POSTS,
   INSTAGRAM_URL,
   WHATSAPP_URL,
   categoriaPorSlug,
   dataBr,
+  postsDaCategoria,
   urlGrupo,
   urlPost,
   type Post,
@@ -18,37 +23,68 @@ export function TextoBlog({ texto }: { texto: string }) {
   return <>{partes.map((p, i) => (i % 2 === 1 ? <strong key={i}>{p}</strong> : p))}</>;
 }
 
-export function FiltroCategorias({ atual }: { atual?: string }) {
+// Menu lateral (24/12/2026, v2): as 4 categorias na ordem de CATEGORIAS e "Todos" por ultimo.
+// Links de verdade (cada categoria tem endereco proprio, bom para o Google).
+export function MenuBlog({ atual }: { atual?: string }) {
+  const itens = [
+    ...CATEGORIAS.map((c) => ({ href: `/blog/${c.slug}`, nome: c.nome, qtd: postsDaCategoria(c.slug).length, ativo: atual === c.slug })),
+    { href: "/blog", nome: "Todos", qtd: POSTS.length, ativo: !atual },
+  ];
   return (
-    <nav className="blog-filtro" aria-label="Categorias do blog">
-      <Link href="/blog" aria-current={!atual ? "page" : undefined}>Todos</Link>
-      {CATEGORIAS.map((c) => (
-        <Link key={c.slug} href={`/blog/${c.slug}`} aria-current={atual === c.slug ? "page" : undefined}>
-          {c.nome}
-        </Link>
-      ))}
+    <nav className="blog-menu" aria-label="Categorias do blog">
+      <p className="blog-menu-titulo">Assuntos</p>
+      <ul>
+        {itens.map((it) => (
+          <li key={it.href}>
+            <Link href={it.href} aria-current={it.ativo ? "page" : undefined}>
+              {it.nome}
+              <span className="blog-menu-qtd">{it.qtd} {it.qtd === 1 ? "artigo" : "artigos"}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </nav>
   );
 }
 
-export function CartaoPost({ p, destaque = false }: { p: Post; destaque?: boolean }) {
+// Espaco da capa: imagem (capa), video curto (videoCapa) ou, sem os dois, o icone do artigo.
+function MidiaCartao({ p }: { p: Post }) {
+  if (p.videoCapa) return <VideoHero src={p.videoCapa} poster={p.capa} className="blog-card-video" />;
+  if (p.capa) return <Image src={p.capa} alt="" fill sizes="(max-width: 520px) 100vw, (max-width: 860px) 50vw, 300px" />;
+  return <>{p.icone}</>;
+}
+
+export function CartaoPost({ p }: { p: Post }) {
   const cat = categoriaPorSlug(p.categoria);
   return (
-    <li className={destaque ? "blog-card blog-card-destaque" : "blog-card"}>
-      <div className="blog-capa" aria-hidden="true">{p.icone}</div>
-      {destaque && <p className="blog-selo">Mais recente</p>}
-      <p className="blog-cat">
-        <Link href={`/blog/${p.categoria}`}>{cat?.nome}</Link>
-      </p>
-      <h2>
-        <Link href={urlPost(p)}>{p.titulo}</Link>
-      </h2>
-      <p className="blog-data">{dataBr(p.data)}</p>
-      <p>{p.resumo}</p>
-      <p>
-        <Link href={urlPost(p)}>Ler artigo</Link>
-      </p>
+    <li className="blog-card">
+      {/* a imagem leva ao mesmo artigo do titulo: fora do Tab e do leitor de tela para nao repetir o link */}
+      <Link className="blog-card-midia" href={urlPost(p)} tabIndex={-1} aria-hidden="true">
+        <MidiaCartao p={p} />
+      </Link>
+      <div className="blog-card-corpo">
+        <p className={`blog-cat blog-cor-${p.categoria}`}>
+          <Link href={`/blog/${p.categoria}`}>{cat?.nome}</Link>
+        </p>
+        <h2>
+          <Link href={urlPost(p)}>{p.titulo}</Link>
+        </h2>
+        <p className="blog-data">
+          <time dateTime={p.data}>{dataBr(p.data)}</time>
+        </p>
+      </div>
     </li>
+  );
+}
+
+// Lista de cartoes: os 6 primeiros aparecem; "Ver mais" mostra o resto (todos ficam no HTML).
+export function ListaPosts({ posts }: { posts: Post[] }) {
+  return (
+    <GradeVerMais total={posts.length}>
+      {posts.map((p) => (
+        <CartaoPost key={p.slug} p={p} />
+      ))}
+    </GradeVerMais>
   );
 }
 
@@ -67,8 +103,7 @@ export function CorpoArtigo({ p }: { p: Post }) {
   return (
     <article className="blog-artigo">
       <header>
-        <div className="blog-capa" aria-hidden="true">{p.icone}</div>
-        <p className="blog-cat">
+        <p className={`blog-cat blog-cor-${p.categoria}`}>
           <Link href={`/blog/${p.categoria}`}>{cat?.nome}</Link>
         </p>
         <h1>{p.titulo}</h1>
@@ -83,6 +118,19 @@ export function CorpoArtigo({ p }: { p: Post }) {
           ))}
         </div>
       </header>
+
+      {p.youtube && (
+        <div className="blog-youtube">
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(p.youtube)}`}
+            title={`Vídeo: ${p.titulo}`}
+            loading="lazy"
+            allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+          />
+        </div>
+      )}
 
       {p.blocos.map((b) => (
         <section key={b.titulo}>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OG_BASE, POSTS, SITE_URL, categoriaPorSlug, postPorSlug, urlPost } from "@/lib/blog";
 import { CorpoArtigo } from "@/components/blog/BlogUi";
+import { PaginaHero } from "@/components/institucional/PaginaHero";
 
 // Artigo do blog (24/12/2026): /blog/<categoria>/<slug>, com Open Graph,
 // canonical e JSON-LD BlogPosting. Artigo fora da sua categoria da 404.
@@ -59,7 +60,7 @@ export default function ArtigoPage({ params }: Params) {
     },
   };
   return (
-    <main className="guia-navegar blog">
+    <PaginaHero video="blog" className="blog blog-pagina-artigo">
       <script
         type="application/ld+json"
         // JSON.stringify com "<" escapado, para o texto nao fechar a tag script
@@ -69,6 +70,6 @@ export default function ArtigoPage({ params }: Params) {
         <Link href="/blog">Blog</Link> › <Link href={`/blog/${p.categoria}`}>{cat?.nome}</Link>
       </nav>
       <CorpoArtigo p={p} />
-    </main>
+    </PaginaHero>
   );
 }

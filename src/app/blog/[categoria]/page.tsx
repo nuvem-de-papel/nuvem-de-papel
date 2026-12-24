@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CATEGORIAS, OG_BASE, categoriaPorSlug, postsDaCategoria } from "@/lib/blog";
-import { CartaoPost, FiltroCategorias } from "@/components/blog/BlogUi";
+import { ListaPosts, MenuBlog } from "@/components/blog/BlogUi";
+import { PaginaHero } from "@/components/institucional/PaginaHero";
 
 // Categoria do blog (24/12/2026). So as 4 categorias de src/lib/blog.ts;
 // qualquer outro endereco /blog/<algo> da 404 (os antigos tem redirect 301).
@@ -26,17 +27,14 @@ export function generateMetadata({ params }: { params: { categoria: string } }):
 export default function CategoriaPage({ params }: { params: { categoria: string } }) {
   const c = categoriaPorSlug(params.categoria);
   if (!c) notFound();
-  const posts = postsDaCategoria(c.slug);
   return (
-    <main className="guia-navegar blog">
-      <h1>{c.nome}</h1>
-      <p>{c.descricao}</p>
-      <FiltroCategorias atual={c.slug} />
-      <ul className="blog-lista">
-        {posts.map((p) => (
-          <CartaoPost key={p.slug} p={p} />
-        ))}
-      </ul>
-    </main>
+    <PaginaHero video="blog" className="blog" titulo={c.nome} chamada={c.descricao}>
+      <div className="blog-layout">
+        <MenuBlog atual={c.slug} />
+        <section className="blog-painel" aria-label={`Artigos de ${c.nome}`}>
+          <ListaPosts posts={postsDaCategoria(c.slug)} />
+        </section>
+      </div>
+    </PaginaHero>
   );
 }

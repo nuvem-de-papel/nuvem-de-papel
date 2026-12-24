@@ -69,6 +69,10 @@ export type Post = {
   blocos: Bloco[];
   itens: ItemCitado[]; // bloco "Itens citados neste artigo"
   cta: { titulo: string; texto: string; botao: string; grupo?: GrupoLoja; instagram?: boolean };
+  // Opcionais (24/12/2026). Sem eles o cartao mostra o icone e o artigo fica sem video.
+  capa?: string; // imagem do cartao, ex.: /blog/capas/<slug>.jpg (16:9)
+  videoCapa?: string; // video curto do cartao, mp4 sem som (usa capa como poster)
+  youtube?: string; // so o id do video (o que vem depois de v= no link), mostrado depois da abertura
 };
 
 // Mais novo primeiro; na mesma data, a semana menor vem antes (o piloto e o destaque).
