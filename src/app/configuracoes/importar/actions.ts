@@ -8,6 +8,7 @@
 import { PAPEIS_GESTAO } from "@/lib/rbac";
 import { createClient } from "@/lib/supabase/server";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
+import { lerTudo } from "@/lib/supabase/ler-tudo";
 
 type RetornoCsv = { ok: boolean; csv?: string; arquivo?: string; erro?: string };
 
@@ -41,12 +42,15 @@ export async function exportarProdutosCsv(): Promise<RetornoCsv> {
 
   const { createAdminClient } = await import("@/lib/supabase/admin");
   const admin = createAdminClient();
-  const { data, error } = await admin
+  // 28/12/2026: lerTudo em blocos de 1.000 (o CSV saia sem os produtos depois do 1.000º)
+  const { data, error } = await lerTudo((de, ate) => admin
     .from("catalog_items")
     .select(
       "sku, name, category, active, notes, foto_url, item_fiscal_data(gtin, ncm, unit, weight_kg), item_commercial_data(preco_custo, cost_price, margin_percent), item_prices(price, min_quantity, channel)"
     )
-    .order("name", { ascending: true });
+    .order("name", { ascending: true })
+    .order("id", { ascending: true })
+    .range(de, ate));
 
   if (error) return { ok: false, erro: `Falha ao ler produtos: ${error.message}` };
 
@@ -184,13 +188,16 @@ export async function gerarRelatorioProduto(tipo: RelatorioProduto): Promise<Rel
   }
 
   // ---- Estoque / Patrimônio / Inventário -----------------------------------
-  const { data, error } = await admin
+  // 28/12/2026: uma linha por produto; lerTudo para passar de 1.000
+  const { data, error } = await lerTudo((de, ate) => admin
     .from("item_stock")
     .select(
       "stock_available, stock_on_hand, updated_at, catalog_items(sku, name, category, active, item_commercial_data(cost_price))"
     )
     .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
-    .order("updated_at", { ascending: false });
+    .order("updated_at", { ascending: false })
+    .order("item_id", { ascending: true })
+    .range(de, ate));
 
   if (error) return { ok: false, erro: `Falha ao ler o estoque: ${error.message}` };
 

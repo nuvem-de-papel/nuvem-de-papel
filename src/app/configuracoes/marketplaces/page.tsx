@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ConsoleMarketplaces } from "@/components/marketplaces/ConsoleMarketplaces";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { lerTudo } from "@/lib/supabase/ler-tudo";
 import { createClient } from "@/lib/supabase/server";
 import { PAPEIS_GESTAO } from "@/lib/rbac";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
@@ -104,14 +105,16 @@ export default async function MarketplacesPage() {
       .eq("tenant_id", t)
       .order("created_at", { ascending: false })
       .limit(20),
-    admin
+    // 19/11/2026: o catalogo JQ passou de 400 ativos; 200 cortava produtos.
+    // 28/12/2026: .limit(3000) nao passava de 1.000 (teto do Supabase) -> lerTudo
+    lerTudo((de, ate) => admin
       .from("catalog_items")
       .select("id, sku, name")
       .eq("tenant_id", t)
       .eq("active", true)
       .order("sku")
-      // 19/11/2026: o catalogo JQ passou de 400 ativos; 200 cortava produtos
-      .limit(3000),
+      .order("id")
+      .range(de, ate)),
     admin
       .from("marketplace_listings")
       .select(

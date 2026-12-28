@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { lerTudo } from "@/lib/supabase/ler-tudo";
 import { createClient } from "@/lib/supabase/server";
 import { PAPEIS_OPERACIONAIS } from "@/lib/rbac";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
@@ -33,11 +34,14 @@ export default async function LogisticaPage() {
       .select(SELECT_PEDIDO)
       .in("status", ["aguardando_pagamento", "pago", "processando", "em_rota"])
       .order("created_at", { ascending: true }),
-    admin
+    // 28/12/2026: lerTudo em blocos de 1.000 (o Supabase corta em 1.000 linhas)
+    lerTudo((de, ate) => admin
       .from("catalog_items")
       .select("id, sku, name, item_stock(stock_available, stock_on_hand), item_commercial_data(min_stock)")
       .eq("active", true)
-      .order("name", { ascending: true }),
+      .order("name", { ascending: true })
+      .order("id", { ascending: true })
+      .range(de, ate)),
     admin.from("profiles").select("role, status").eq("id", user.id).maybeSingle(),
     admin
       .from("audit_log")
