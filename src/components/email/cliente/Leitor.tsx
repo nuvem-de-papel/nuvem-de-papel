@@ -15,6 +15,7 @@ import {
   type ResultadoAcao,
 } from "@/app/email/actions";
 import { tamanhoLegivel } from "@/lib/email-anexos";
+import { tabelasParaParagrafos } from "@/lib/email-citacao";
 import { criarZip } from "@/lib/zip";
 import { Compositor, type InicioComposicao } from "./Compositor";
 import { CorpoMensagem } from "./CorpoMensagem";
@@ -30,7 +31,7 @@ function quando(iso: string) {
 
 function citar(m: MensagemAberta) {
   const de = m.from_name ? `${m.from_name} &lt;${m.from_email}&gt;` : m.from_email;
-  const corpo = m.html && m.html.trim() ? m.html : `<p>${(m.text ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] as string).replace(/\n/g, "<br>")}</p>`;
+  const corpo = m.html && m.html.trim() ? tabelasParaParagrafos(m.html) : `<p>${(m.text ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] as string).replace(/\n/g, "<br>")}</p>`;
   return `<p></p><p>Em ${quando(m.created_at)}, ${de} escreveu:</p><blockquote>${corpo}</blockquote>`;
 }
 
