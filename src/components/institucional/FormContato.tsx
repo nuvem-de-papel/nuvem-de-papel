@@ -14,6 +14,8 @@ export function FormContato({ grupos }: { grupos: Grupo[] }) {
   const [enviado, setEnviado] = useState(false);
   const [ocupado, iniciar] = useTransition();
   const inicio = useRef(0);
+  // trava do 2o clique: o ref muda na hora, antes de o botao ficar desligado
+  const enviando = useRef(false);
   const aviso = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -28,13 +30,21 @@ export function FormContato({ grupos }: { grupos: Grupo[] }) {
 
   function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (enviando.current) return;
     const dados = new FormData(e.currentTarget);
     dados.set("inicio", String(inicio.current));
     setErro("");
+    enviando.current = true;
     iniciar(async () => {
-      const r = await enviarContato(dados);
-      if (r.ok) setEnviado(true);
-      else setErro(r.erro);
+      try {
+        const r = await enviarContato(dados);
+        if (r.ok) setEnviado(true);
+        else setErro(r.erro);
+      } catch {
+        setErro("Não conseguimos enviar agora. Tente de novo ou fale com a loja pelo WhatsApp.");
+      } finally {
+        enviando.current = false;
+      }
     });
   }
 

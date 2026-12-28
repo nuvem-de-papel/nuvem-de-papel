@@ -4,6 +4,7 @@ import { lerReplyTo, replyToDoRecebido } from "./email-reply-to";
 import {
   ASSUNTOS,
   ehEmail,
+  ehRepeticao,
   limpar,
   montarHtml,
   nomeCurriculo,
@@ -73,4 +74,16 @@ test("Reply-To dos cabecalhos (objeto ou lista)", () => {
   assert.deepEqual(replyToDoRecebido({ reply_to: ["Ana <ana@ex.com>"], headers: { "reply-to": "b@ex.com" } }), ["ana@ex.com"]);
   assert.deepEqual(replyToDoRecebido({ reply_to: null, headers: { "reply-to": "b@ex.com" } }), ["b@ex.com"]);
   assert.deepEqual(replyToDoRecebido({}), []);
+});
+
+test("envio repetido (28/12/2026)", () => {
+  const html = "<p>oi</p>";
+  const p = "maria@exemplo.com.br";
+  assert.equal(ehRepeticao([], html, p), false);
+  assert.equal(ehRepeticao([{ html, reply_to: [p], status: "sent" }], html, p), true);
+  assert.equal(ehRepeticao([{ html, reply_to: [p], status: "queued" }], html, p), true);
+  assert.equal(ehRepeticao([{ html, reply_to: [p], status: "failed" }], html, p), false);
+  assert.equal(ehRepeticao([{ html: "<p>outro</p>", reply_to: [p], status: "sent" }], html, p), false);
+  assert.equal(ehRepeticao([{ html, reply_to: ["joao@exemplo.com.br"], status: "sent" }], html, p), false);
+  assert.equal(ehRepeticao([{ html, reply_to: null, status: "sent" }], html, p), false);
 });

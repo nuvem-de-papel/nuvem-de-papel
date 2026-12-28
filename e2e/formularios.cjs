@@ -2,8 +2,9 @@
  * Sobe sozinho: Resend falsa (127.0.0.1:3198) + `next start` (:3102).
  * Requisito: `npm run build` feito antes e .env.local do TESTE.
  * Nada sai da máquina. Confere: envio para contato@ com Reply-To da pessoa,
- * currículo anexado íntegro, recusa de arquivo falso, robô sem envio e o
- * Responder da Caixa de e-mails indo para o Reply-To.
+ * currículo anexado íntegro, recusa de arquivo falso, envio repetido e
+ * clique duplo sem e-mail duplicado, robô sem envio e o Responder da Caixa
+ * de e-mails indo para o Reply-To.
  * Uso: node e2e/formularios.cjs */
 const { chromium } = require("playwright-core");
 const { createClient } = require("@supabase/supabase-js");
@@ -133,6 +134,49 @@ async function blocoTrabalhe(page, resend) {
   check("W6 assunto Trabalhe conosco com a área", e && e.json.subject.startsWith("[Trabalhe conosco] Vendas"));
 }
 
+// Envio repetido (28/12/2026): em produção o Contato chegou 2 vezes (24/12).
+async function blocoRepetido(page, resend) {
+  async function preencher(nome) {
+    await page.goto(BASE + "/contato", { waitUntil: "networkidle" });
+    await page.fill("input[name=nome]", nome);
+    await page.fill("input[name=email]", PESSOA);
+    await page.selectOption("select[name=assunto]", "outro");
+    await page.fill("textarea[name=mensagem]", "Mensagem igual enviada duas vezes.");
+    await dormir(3200);
+  }
+  const confirma = () => page.getByRole("status").filter({ hasText: "Mensagem enviada" }).waitFor({ timeout: 30000 }).then(() => true, () => false);
+  const linhas = async (trecho) => {
+    const { count } = await admin.from("email_messages").select("id", { count: "exact", head: true }).eq("direction", "outbound").ilike("subject", `%${trecho}%`);
+    return count ?? -1;
+  };
+
+  // D1-D3: a mesma mensagem de novo, depois de recarregar a página
+  const nome1 = `Rita Repete ${M}`;
+  await preencher(nome1);
+  await page.getByRole("button", { name: "Enviar mensagem" }).click();
+  check("D1 1º envio confirmado", await confirma());
+  await esperar(() => envioCom(resend, nome1));
+  const antes = resend.estado.envios.length;
+  await preencher(nome1);
+  await page.getByRole("button", { name: "Enviar mensagem" }).click();
+  check("D2 2º envio igual também mostra 'Mensagem enviada'", await confirma());
+  await dormir(1500);
+  check("D3 2º envio igual não sai de novo (1 e-mail, 1 linha)", resend.estado.envios.length === antes && (await linhas(nome1)) === 1, `envios +${resend.estado.envios.length - antes}, linhas ${await linhas(nome1)}`);
+
+  // D4: dois envios do formulário no mesmo instante (clique duplo rápido)
+  const nome2 = `Rui Duplo ${M}`;
+  await preencher(nome2);
+  await page.evaluate(() => {
+    const f = document.querySelector("form.form-site");
+    f.requestSubmit();
+    f.requestSubmit();
+  });
+  check("D4 clique duplo confirma o envio", await confirma());
+  await dormir(1500);
+  const n2 = resend.estado.envios.filter((e) => (e.json.subject || "").includes(nome2)).length;
+  check("D5 clique duplo gera 1 e-mail só", n2 === 1 && (await linhas(nome2)) === 1, `e-mails ${n2}, linhas ${await linhas(nome2)}`);
+}
+
 async function blocoRobo(page, resend) {
   const antes = resend.estado.envios.length;
   await page.goto(BASE + "/contato", { waitUntil: "networkidle" });
@@ -211,7 +255,7 @@ async function limpar() {
   const errosTela = [];
   page.on("pageerror", (e) => errosTela.push(e.message));
   try {
-    for (const [nome, fn] of [["contato", blocoContato], ["trabalhe", blocoTrabalhe], ["robo", blocoRobo], ["responder", blocoResponder]]) {
+    for (const [nome, fn] of [["contato", blocoContato], ["trabalhe", blocoTrabalhe], ["repetido", blocoRepetido], ["robo", blocoRobo], ["responder", blocoResponder]]) {
       console.log(`--- bloco ${nome}`);
       try {
         await fn(page, resend);

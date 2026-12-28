@@ -3,7 +3,15 @@ import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
 import { enviarEmail, type AnexoEnvio } from "@/lib/email";
-import { DESTINO_PADRAO, ENTIDADE_CONTATO, ENTIDADE_TRABALHE, TETO_POR_HORA, passouDoLimite } from "@/lib/formulario-site";
+import {
+  DESTINO_PADRAO,
+  ENTIDADE_CONTATO,
+  ENTIDADE_TRABALHE,
+  JANELA_REPETICAO_MS,
+  TETO_POR_HORA,
+  ehRepeticao,
+  passouDoLimite,
+} from "@/lib/formulario-site";
 
 // Parte de servidor dos formularios publicos (24/12/2026): limite de envios e
 // o e-mail para a caixa da loja. CONTATO_DESTINO troca o endereco (opcional).
@@ -34,6 +42,27 @@ async function tetoGeralAtingido(): Promise<boolean> {
   return (count ?? 0) >= TETO_POR_HORA;
 }
 
+// Mesma mensagem enviada ha pouco (ver ehRepeticao). Se a consulta falhar,
+// segue o envio: melhor chegar repetido do que nao chegar.
+async function jaEnviadaHaPouco(e: Envio): Promise<boolean> {
+  const admin = createAdminClient();
+  const desde = new Date(Date.now() - JANELA_REPETICAO_MS).toISOString();
+  const { data, error } = await admin
+    .from("email_messages")
+    .select("html, reply_to, status")
+    .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
+    .eq("direction", "outbound")
+    .eq("related_entity", e.entidade)
+    .eq("subject", e.assunto)
+    .gte("created_at", desde)
+    .limit(10);
+  if (error) {
+    console.error("[formulario] checagem de repeticao falhou:", error.message);
+    return false;
+  }
+  return ehRepeticao(data ?? [], e.html, e.replyTo);
+}
+
 export type Envio = {
   entidade: typeof ENTIDADE_CONTATO | typeof ENTIDADE_TRABALHE;
   assunto: string;
@@ -46,6 +75,10 @@ export async function enviarFormulario(e: Envio): Promise<{ ok: true } | { ok: f
   const ocupado = "Recebemos muitas mensagens agora. Tente de novo em alguns minutos ou fale com a loja pelo WhatsApp.";
   if (passouDoLimite(ipDoPedido())) return { ok: false, erro: ocupado };
   if (await tetoGeralAtingido()) return { ok: false, erro: ocupado };
+  if (await jaEnviadaHaPouco(e)) {
+    console.info(`[formulario] ${e.entidade} repetido em ${JANELA_REPETICAO_MS / 1000}s: nao reenviado`);
+    return { ok: true };
+  }
   const r = await enviarEmail(destinoFormularios(), e.assunto, e.html, {
     replyTo: e.replyTo,
     relatedEntity: e.entidade,

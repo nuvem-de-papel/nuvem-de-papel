@@ -10,6 +10,8 @@ export function FormTrabalhe() {
   const [enviado, setEnviado] = useState(false);
   const [ocupado, iniciar] = useTransition();
   const inicio = useRef(0);
+  // trava do 2o clique: o ref muda na hora, antes de o botao ficar desligado
+  const enviando = useRef(false);
   const aviso = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -21,6 +23,7 @@ export function FormTrabalhe() {
 
   function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (enviando.current) return;
     const dados = new FormData(e.currentTarget);
     const arq = dados.get("curriculo");
     if (arq instanceof File && arq.size > MAX_CURRICULO) {
@@ -29,10 +32,17 @@ export function FormTrabalhe() {
     }
     dados.set("inicio", String(inicio.current));
     setErro("");
+    enviando.current = true;
     iniciar(async () => {
-      const r = await enviarCandidatura(dados);
-      if (r.ok) setEnviado(true);
-      else setErro(r.erro);
+      try {
+        const r = await enviarCandidatura(dados);
+        if (r.ok) setEnviado(true);
+        else setErro(r.erro);
+      } catch {
+        setErro("Não conseguimos enviar agora. Tente de novo ou fale com a loja pelo WhatsApp.");
+      } finally {
+        enviando.current = false;
+      }
     });
   }
 

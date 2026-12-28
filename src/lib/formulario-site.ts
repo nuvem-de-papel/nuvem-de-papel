@@ -138,3 +138,17 @@ export function passouDoLimite(ip: string, agoraMs = Date.now()): boolean {
 }
 
 export const TETO_POR_HORA = 40;
+
+// Envio repetido (28/12/2026): em 24/12 o Contato chegou 2 vezes em producao
+// (2 chamadas da server action, 10 s de diferenca, 1 clique so). Mensagem
+// igual (mesmo assunto, mesmo corpo, mesmo Reply-To) dentro da janela e que
+// nao falhou conta como repeticao: a tela diz "enviado" e nada sai de novo.
+export const JANELA_REPETICAO_MS = 2 * 60 * 1000;
+
+export type EnvioAnterior = { html: string | null; reply_to: string[] | null; status: string | null };
+
+export function ehRepeticao(anteriores: EnvioAnterior[], html: string, replyTo: string): boolean {
+  return anteriores.some(
+    (a) => a.status !== "failed" && a.html === html && (a.reply_to ?? []).includes(replyTo)
+  );
+}
