@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { lerTudo } from "@/lib/supabase/ler-tudo";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
 import { SolicitarCorporativoForm } from "@/components/corporativo/SolicitarCorporativoForm";
 import { CamadasFundo } from "@/components/FundoRotativo";
@@ -116,12 +117,15 @@ async function painel(admin: ReturnType<typeof createAdminClient>, empresa: Empr
       .eq("corporate_account_id", empresa.id)
       .order("created_at", { ascending: false })
       .limit(30),
-    admin
+    // 28/12/2026: lerTudo em blocos de 1.000 (o Supabase corta em 1.000 linhas)
+    lerTudo((de, ate) => admin
       .from("catalog_items")
       .select("id, sku, name, category, description, foto_url, item_images(url, position), item_stock(stock_available), item_prices(channel, price, min_quantity, valid_from, valid_until)")
       .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
       .eq("active", true)
-      .order("name", { ascending: true }),
+      .order("name", { ascending: true })
+      .order("id", { ascending: true })
+      .range(de, ate)),
     admin
       .from("customers")
       .select("cep, logradouro, numero, complemento, bairro, cidade, uf")

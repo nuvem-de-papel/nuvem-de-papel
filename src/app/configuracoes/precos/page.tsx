@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ConsolePrecos } from "@/components/precos/ConsolePrecos";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { lerTudo } from "@/lib/supabase/ler-tudo";
 import { createClient } from "@/lib/supabase/server";
 import { PAPEIS_GESTAO } from "@/lib/rbac";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
@@ -39,14 +40,17 @@ export default async function TabelaPrecosPage() {
 
   const admin = createAdminClient();
   const [itensRes, meuRes] = await Promise.all([
-    admin
+    // 28/12/2026: sem o corte de 400 (decisao do Joaquim) e em blocos de
+    // 1.000 (teto do Supabase), para dar preco aos produtos novos da carga
+    lerTudo((de, ate) => admin
       .from("catalog_items")
       .select(
         "id, sku, name, active, item_prices(channel, min_quantity, price, valid_from, valid_until)"
       )
       .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
       .order("sku", { ascending: true })
-      .limit(400),
+      .order("id", { ascending: true })
+      .range(de, ate)),
     admin
       .from("profiles")
       .select("id, role, status")

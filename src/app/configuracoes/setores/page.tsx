@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ConsoleSetores, type GrupoTela, type SetorTela } from "@/components/catalogo/ConsoleSetores";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { lerTudo } from "@/lib/supabase/ler-tudo";
 import { createClient } from "@/lib/supabase/server";
 import { PAPEIS_GESTAO } from "@/lib/rbac";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
@@ -27,7 +28,8 @@ export default async function SetoresPage() {
   const [{ data: grupos }, { data: mapa }, { data: itens }] = await Promise.all([
     admin.from("catalog_grupos").select("id, slug, nome, icone, ordem, na_barra, ativo").eq("tenant_id", t).order("ordem"),
     admin.from("catalog_setores").select("nome, grupo_id").eq("tenant_id", t),
-    admin.from("catalog_items").select("category, active").eq("tenant_id", t).limit(10000),
+    // 28/12/2026: .limit(10000) nao passava de 1.000 (teto do Supabase)
+    lerTudo((de, ate) => admin.from("catalog_items").select("category, active").eq("tenant_id", t).order("id").range(de, ate)),
   ]);
 
   // contagem por setor (todos e ativos) a partir do proprio catalogo

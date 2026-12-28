@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { lerTudo } from "@/lib/supabase/ler-tudo";
 import { createClient } from "@/lib/supabase/server";
 import { PAPEIS_GESTAO } from "@/lib/rbac";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
@@ -73,12 +74,15 @@ export default async function CadastroPage() {
       .select("*")
       .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
       .maybeSingle(),
-    admin
+    // 28/12/2026: lerTudo em blocos de 1.000 (o Supabase corta em 1.000 linhas)
+    lerTudo((de, ate) => admin
       .from("catalog_items")
       .select(
         "id, sku, name, category, group_name, subgroup_name, active, fabricante, notes, detalhes_produto, hide_price_table, em_oferta, em_destaque, lancamento_ate, grupo_pai, cor, last_adjusted_at, foto_url, description, item_fiscal_data(gtin, ncm, cst_csosn, cest, origem, unit, icms_rate, ipi_rate, weight_kg, weight_gross_kg, cst_pis, cst_cofins, icms_base_pct, cst_ibscbs, cclass_trib, gtin_tributavel), item_commercial_data(preco_custo, cost_price, margin_percent, min_stock), item_prices(price, min_quantity, channel), item_supplier_data(supplier_sku, manufacturer_ref, supplier_name, manufacturer, source_type, source_url, pack_qty, master_qty, gtin_inner, gtin_master, emb_comprimento_cm, emb_altura_cm, emb_largura_cm, emb_peso_kg, master_comprimento_cm, master_altura_cm, master_largura_cm, master_peso_kg), item_stock_by_location(location_id, stock_on_hand), item_images(url, position)"
       )
-      .order("name", { ascending: true }),
+      .order("name", { ascending: true })
+      .order("id", { ascending: true })
+      .range(de, ate)),
     // Bloco 5 passo 3: clientes reais (antes os contadores e a ficha eram fixos)
     admin
       .from("customers")

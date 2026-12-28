@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { lerTudo } from "@/lib/supabase/ler-tudo";
 import { createClient } from "@/lib/supabase/server";
 import { PAPEIS_OPERACIONAIS } from "@/lib/rbac";
 import {
@@ -33,13 +34,16 @@ export default async function PdvPage() {
       .select("id, opening_amount, opened_at, operator_id")
       .eq("status", "aberto")
       .maybeSingle(),
-    admin
+    // 28/12/2026: lerTudo em blocos de 1.000 (o Supabase corta em 1.000 linhas)
+    lerTudo((de, ate) => admin
       .from("catalog_items")
       .select(
         "id, sku, name, item_stock(stock_available), item_prices(channel, price, min_quantity, valid_from, valid_until)"
       )
       .eq("active", true)
-      .order("name", { ascending: true }),
+      .order("name", { ascending: true })
+      .order("id", { ascending: true })
+      .range(de, ate)),
     admin.from("profiles").select("role, status").eq("id", user.id).maybeSingle(),
     // CX-09: resumo do último turno fechado para o formulário de abertura
     admin

@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { lerTudo } from "@/lib/supabase/ler-tudo";
 import { getCurrentTenantId } from "@/lib/tenant";
 
 export type ClienteRecente = {
@@ -189,12 +190,14 @@ export async function getCrmSummary(): Promise<CrmSummary> {
       // estoque: item_stock e item_commercial_data sao irmaos (ambos com PK
       // item_id em catalog_items) — nao existe FK entre eles, entao a query
       // parte do catalogo e embute os dois lados.
-      supabase
+      // 28/12/2026: .limit(5000) nao passava de 1.000 (teto do Supabase)
+      lerTudo((de, ate) => supabase
         .from("catalog_items")
         .select("id, item_stock(stock_available), item_commercial_data(min_stock)")
         .eq("tenant_id", tenantId)
-        .limit(5000)
-        .returns<EstoqueRow[]>(),
+        .order("id", { ascending: true })
+        .range(de, ate)
+        .returns<EstoqueRow[]>()),
       supabase
         .from("catalog_items")
         .select("id", { count: "exact", head: true })

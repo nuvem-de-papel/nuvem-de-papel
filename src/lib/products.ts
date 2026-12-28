@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { lerTudo } from "@/lib/supabase/ler-tudo";
 import { carregarGrupos } from "@/lib/gruposSetores";
 import { ehLancamento } from "@/lib/lancamento";
 
@@ -60,7 +61,10 @@ async function carregarItensVitrine(
   channel: "varejo" | "atacado"
 ): Promise<VarejoProduct[]> {
   const agora = new Date().toISOString();
-  const { data, error } = await supabase
+  // 28/12/2026: lerTudo em blocos de 1.000 (o Supabase corta em 1.000 linhas).
+  // O desempate por item_id deixa a ordem unica (chave: item_id, channel,
+  // min_quantity, valid_from), entao a "primeira linha e a base" continua valendo.
+  const { data, error } = await lerTudo((de, ate) => supabase
     .from("item_prices")
     .select(
       "price, min_quantity, valid_from, valid_until, catalog_items!inner(id, sku, name, category, active, foto_url, description, grupo_pai, cor, em_oferta, em_destaque, lancamento_ate, item_images(url, position))"
@@ -71,7 +75,9 @@ async function carregarItensVitrine(
     .or(`valid_until.is.null,valid_until.gt.${agora}`)
     .order("min_quantity", { ascending: true })
     .order("valid_from", { ascending: false })
-    .returns<ItemPriceWithCatalogItem[]>();
+    .order("item_id", { ascending: true })
+    .range(de, ate)
+    .returns<ItemPriceWithCatalogItem[]>());
 
   if (error) {
     console.error("carregarItensVitrine:", error.message);
@@ -80,10 +86,12 @@ async function carregarItensVitrine(
 
   // Saldo livre CD+DP+LJ (0062) e a unica fonte de venda da vitrine. Falha ou sem
   // linha = 0 (sob consulta): fail-closed, nunca vende sem saldo confirmado.
-  const { data: cdRows, error: cdError } = await supabase
+  const { data: cdRows, error: cdError } = await lerTudo((de, ate) => supabase
     .from("item_stock_cd_public")
     .select("item_id, stock_on_hand")
-    .returns<{ item_id: string; stock_on_hand: number }[]>();
+    .order("item_id", { ascending: true })
+    .range(de, ate)
+    .returns<{ item_id: string; stock_on_hand: number }[]>());
   if (cdError) console.error("carregarItensVitrine cd:", cdError.message);
   const saldoCd = new Map((cdRows ?? []).map((r) => [r.item_id, Number(r.stock_on_hand)]));
 

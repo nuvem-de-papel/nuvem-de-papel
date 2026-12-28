@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { lerTudo } from "@/lib/supabase/ler-tudo";
 import { createClient } from "@/lib/supabase/server";
 import { PAPEIS_GESTAO } from "@/lib/rbac";
 import { NUVEM_DE_PAPEL_TENANT_ID } from "@/lib/tenant";
@@ -129,12 +130,15 @@ export default async function ComprasPage() {
       .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
       .order("created_at", { ascending: false })
       .limit(200),
-    admin
+    // 28/12/2026: lerTudo em blocos de 1.000 (o Supabase corta em 1.000 linhas)
+    lerTudo((de, ate) => admin
       .from("catalog_items")
       .select("id, sku, name")
       .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
       .eq("active", true)
-      .order("name", { ascending: true }),
+      .order("name", { ascending: true })
+      .order("id", { ascending: true })
+      .range(de, ate)),
     admin.from("profiles").select("role, status").eq("id", user.id).maybeSingle(),
     // NE-01/NE-02: distribuição DF-e (notas emitidas contra o CNPJ da loja)
     admin
