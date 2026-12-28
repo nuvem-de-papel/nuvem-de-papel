@@ -201,7 +201,8 @@ async function blocoResponder(page, resend) {
     to: [DESTINO],
     cc: [],
     subject: assunto,
-    html: "<p>Mensagem do formulário</p>",
+    // mesmo formato do montarHtml (tabela): a citação precisa ficar legível
+    html: '<div><h2>Contato pelo site: Outro assunto</h2><table style="border-collapse:collapse"><tr><th style="text-align:left">Nome</th><td style="padding:6px 0">Maria Volta</td></tr><tr><th>Mensagem</th><td>Mensagem do formulário</td></tr></table></div>',
     text: null,
     headers: { "reply-to": `Maria <${PESSOA}>` },
     message_id: `<${id}@example.com>`,
@@ -231,6 +232,8 @@ async function blocoResponder(page, resend) {
   await form.getByRole("button", { name: "Enviar", exact: true }).click();
   const re = await esperar(() => envioCom(resend, `Re: ${assunto}`), 30000);
   check("R3 Responder vai para a pessoa (Reply-To), não para o site", re && JSON.stringify(re.json.to) === JSON.stringify([PESSOA]), JSON.stringify(re && re.json.to));
+  const citado = (re?.json.html ?? "").replace(/<[^>]+>/g, "|");
+  check("R4 citação legível no Responder (Nome: valor, sem texto grudado)", /Nome: Maria Volta/.test(citado) && /Mensagem: Mensagem do formulário/.test(citado) && !/NomeMaria/.test(citado.replace(/\|/g, "")), citado.slice(0, 200));
 }
 
 async function limpar() {
