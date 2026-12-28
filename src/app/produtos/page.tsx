@@ -8,6 +8,7 @@ import { PromoStrip, PROMO_ICONS } from "@/components/produtos/PromoStrip";
 import { podeVerPainel } from "@/lib/painel";
 import { ehLancamento } from "@/lib/lancamento";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { lerTudo } from "@/lib/supabase/ler-tudo";
 import { CatalogoAdmin, type ItemCatalogoAdmin } from "@/components/catalogo/CatalogoAdmin";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { carregarGrupos } from "@/lib/gruposSetores";
@@ -37,12 +38,15 @@ function primeiro<T>(v: unknown): T | null {
 // Catálogo do painel: inclui inativos (a loja filtra; o admin vê tudo).
 async function carregarCatalogoAdmin(): Promise<ItemCatalogoAdmin[]> {
   const admin = createAdminClient();
-  const { data, error } = await admin
+  // 28/12/2026: lerTudo em blocos de 1.000 (o Supabase corta em 1.000 linhas)
+  const { data, error } = await lerTudo((de, ate) => admin
     .from("catalog_items")
     .select(
       "id, sku, name, category, active, grupo_pai, em_oferta, em_destaque, lancamento_ate, foto_url, item_stock(stock_available, stock_on_hand), item_commercial_data(min_stock), item_prices(price, min_quantity, valid_from, valid_until, channel), item_images(url, position)"
     )
-    .order("sku", { ascending: true });
+    .order("sku", { ascending: true })
+    .order("id", { ascending: true })
+    .range(de, ate));
   if (error) throw new Error(`Catálogo: ${error.message}`);
   const agora = Date.now();
   const linhas = (data ?? []) as unknown as LinhaCatalogo[];
