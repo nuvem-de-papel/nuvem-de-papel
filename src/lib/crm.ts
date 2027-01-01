@@ -144,17 +144,23 @@ export async function getCrmSummary(): Promise<CrmSummary> {
 
   const [ordersRes, customersRes, campaignsRes, parcelasRes, caixaRes, entregasRes, estoqueRes, skusRes] =
     await Promise.all([
-      supabase
+      // 01/01/2027: pedidos e clientes sem limite escrito paravam em 1.000
+      // (teto do Supabase); lerTudo le em blocos com ordem fixa.
+      lerTudo((de, ate) => supabase
         .from("orders")
         .select("id, status, total_amount, created_at, customer_id, customers(name, tier)")
         .eq("tenant_id", tenantId)
         .order("created_at", { ascending: false })
-        .returns<OrderRow[]>(),
-      supabase
+        .order("id", { ascending: true })
+        .range(de, ate)
+        .returns<OrderRow[]>()),
+      lerTudo((de, ate) => supabase
         .from("customers")
         .select("id, name, tier, created_at")
         .eq("tenant_id", tenantId)
-        .returns<CustomerRow[]>(),
+        .order("id", { ascending: true })
+        .range(de, ate)
+        .returns<CustomerRow[]>()),
       supabase
         .from("campaigns")
         .select("id, name, status, info")
@@ -180,13 +186,15 @@ export async function getCrmSummary(): Promise<CrmSummary> {
         .eq("status", "aberto")
         .maybeSingle()
         .returns<CaixaRow | null>(),
-      supabase
+      // 01/01/2027: lerTudo (antes .limit(1000) cortava o contador)
+      lerTudo((de, ate) => supabase
         .from("entregas")
         .select("status, prazo")
         .eq("tenant_id", tenantId)
         .in("status", ["aguardando", "separado", "em_transito"])
-        .limit(1000)
-        .returns<EntregaRow[]>(),
+        .order("id", { ascending: true })
+        .range(de, ate)
+        .returns<EntregaRow[]>()),
       // estoque: item_stock e item_commercial_data sao irmaos (ambos com PK
       // item_id em catalog_items) — nao existe FK entre eles, entao a query
       // parte do catalogo e embute os dois lados.

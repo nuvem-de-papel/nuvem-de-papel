@@ -84,14 +84,16 @@ export default async function CadastroPage() {
       .order("id", { ascending: true })
       .range(de, ate)),
     // Bloco 5 passo 3: clientes reais (antes os contadores e a ficha eram fixos)
-    admin
+    // 01/01/2027: lerTudo (antes .limit(500) escondia os clientes seguintes)
+    lerTudo((de, ate) => admin
       .from("customers")
       .select(
         "id, name, email, documento, ie, uf, tier, points, created_at, orders(count), telefone, whatsapp, nascimento, cep, logradouro, numero, complemento, bairro, cidade, observacoes, limite_credito, ativo, foto_url"
       )
       .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
       .order("name", { ascending: true })
-      .limit(500),
+      .order("id", { ascending: true })
+      .range(de, ate)),
     // 0044: locais de estoque (loja/deposito/cd). 0062: a venda baixa sozinha
     // (Loja, depois Deposito, depois CD) e editar aqui gera 'ajuste' no ledger.
     admin
