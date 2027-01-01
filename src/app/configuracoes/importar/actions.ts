@@ -147,17 +147,21 @@ export async function gerarRelatorioProduto(tipo: RelatorioProduto): Promise<Rel
   // reserva/liberacao mexem só no disponível (reserva de pedido) e ficam de fora.
   if (tipo === "entradas" || tipo === "saidas") {
     const tipos = tipo === "entradas" ? ["entrada", "devolucao", "ajuste"] : ["venda", "ajuste"];
-    let q = admin
-      .from("stock_movements")
-      .select(
-        "created_at, movement_type, quantity, reference_type, notes, catalog_items(sku, name)"
-      )
-      .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
-      .in("movement_type", tipos)
-      .order("created_at", { ascending: false })
-      .limit(5000);
-    q = tipo === "entradas" ? q.gt("quantity", 0) : q.lt("quantity", 0);
-    const { data, error } = await q;
+    // 01/01/2027: livro inteiro em blocos de 1.000 (antes .limit(5000), que o
+    // Supabase cortava em 1.000). Decisão do Joaquim: "livro inteiro".
+    const { data, error } = await lerTudo((de, ate) => {
+      const q = admin
+        .from("stock_movements")
+        .select(
+          "created_at, movement_type, quantity, reference_type, notes, catalog_items(sku, name)"
+        )
+        .eq("tenant_id", NUVEM_DE_PAPEL_TENANT_ID)
+        .in("movement_type", tipos);
+      return (tipo === "entradas" ? q.gt("quantity", 0) : q.lt("quantity", 0))
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(de, ate);
+    });
     if (error) return { ok: false, erro: `Falha ao ler o livro de estoque: ${error.message}` };
 
     const linhas: string[][] = (data ?? []).map((m: Record<string, unknown>) => {
@@ -179,7 +183,7 @@ export async function gerarRelatorioProduto(tipo: RelatorioProduto): Promise<Rel
     return {
       ok: true,
       titulo: rot.titulo,
-      subtitulo: `${rot.subtitulo} Período: últimos ${linhas.length} movimentos.`,
+      subtitulo: `${rot.subtitulo} Livro inteiro: ${linhas.length} movimentos.`,
       colunas,
       linhas,
       resumo: ["", "", "", "TOTAL", String(soma), "", ""],
